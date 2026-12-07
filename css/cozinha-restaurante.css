@@ -1,0 +1,141 @@
+/* ════════════════════════════════════════════════════════════════
+   COZINHA-RESTAURANTE.CSS — ServeBot
+   Camada de identidade visual da cozinha para o sistema Restaurante:
+   "liquid glass" quente (o visual original da cozinha, extraído de
+   cozinha.css para este arquivo, sem nenhuma mudança de valores).
+   ════════════════════════════════════════════════════════════════ */
+
+header {
+  background: rgba(250,245,236,.82);
+  backdrop-filter: blur(14px) saturate(160%); -webkit-backdrop-filter: blur(14px) saturate(160%);
+}
+
+.tabs {
+  background: rgba(250,245,236,.82);
+  backdrop-filter: blur(14px) saturate(160%); -webkit-backdrop-filter: blur(14px) saturate(160%);
+}
+.tab-badge { background: rgba(var(--acc-rgb), 0.14); border-radius: 10px; }
+
+.secao {
+  background: rgba(255,255,255,.28);
+  backdrop-filter: blur(8px) saturate(140%); -webkit-backdrop-filter: blur(8px) saturate(140%);
+}
+
+.status-card {
+  background: linear-gradient(155deg, rgba(var(--acc-rgb),.16), rgba(var(--acc-rgb),.05));
+  border: 1px solid rgba(var(--acc-rgb),.32);
+  border-radius: 8px;
+  backdrop-filter: blur(16px) saturate(180%); -webkit-backdrop-filter: blur(16px) saturate(180%);
+  box-shadow: 0 4px 18px rgba(var(--acc-rgb),.14), inset 0 1px 0 rgba(255,255,255,.5);
+}
+.status-disp {
+  border-radius: 999px;
+  background: rgba(255,255,255,.5); border: 1px solid rgba(255,255,255,.7);
+}
+.status-disp.livre {
+  color: #2f8f5b; border-color: rgba(47,143,91,.35); background: rgba(47,143,91,.1);
+}
+.status-disp.livre .status-disp-dot { background: #2f8f5b; box-shadow: 0 0 6px rgba(47,143,91,.6); }
+.status-disp.ocupado {
+  color: #c0392b; border-color: rgba(192,57,43,.35); background: rgba(192,57,43,.1);
+}
+.status-disp.ocupado .status-disp-dot { background: #c0392b; box-shadow: 0 0 6px rgba(192,57,43,.55); }
+
+.metrica {
+  background: rgba(255,255,255,.5); border: 1px solid rgba(255,255,255,.7); border-radius: 8px;
+  backdrop-filter: blur(10px) saturate(160%); -webkit-backdrop-filter: blur(10px) saturate(160%);
+  box-shadow: 0 3px 10px rgba(43,36,30,.06), inset 0 1px 0 rgba(255,255,255,.6);
+}
+.barra-wrap { border-radius: 2px; }
+.barra-fill { border-radius: 2px; }
+
+.btn {
+  background: rgba(255,255,255,.45); border: 1px solid rgba(255,255,255,.7);
+  backdrop-filter: blur(10px) saturate(150%); -webkit-backdrop-filter: blur(10px) saturate(150%);
+  border-radius: 8px;
+  box-shadow: 0 3px 10px rgba(43,36,30,.06), inset 0 1px 0 rgba(255,255,255,.5);
+}
+.btn:hover, .btn:active {
+  border-color: rgba(var(--acc-rgb), 0.5); color: var(--acc-d);
+  box-shadow: 0 4px 14px rgba(var(--acc-rgb), 0.18), inset 0 1px 0 rgba(255,255,255,.6); background: rgba(255,255,255,.6);
+}
+.btn.emergencia { border-color: rgba(200,70,70,0.35); color: #b34848; background: rgba(255,240,240,.35); }
+.btn.emergencia:hover, .btn.emergencia:active {
+  border-color: rgba(200,70,70,0.65); color: #a13c3c;
+  box-shadow: 0 4px 16px rgba(200,70,70,0.2), inset 0 1px 0 rgba(255,255,255,.6); background: rgba(255,240,240,.55);
+}
+
+.btn-modo {
+  background: rgba(255,255,255,.4); border: 1px solid rgba(255,255,255,.65);
+  backdrop-filter: blur(8px) saturate(140%); -webkit-backdrop-filter: blur(8px) saturate(140%);
+  border-radius: 8px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5);
+}
+.btn-modo:hover, .btn-modo:active {
+  border-color: rgba(var(--acc-rgb), 0.5); color: var(--acc-d); background: rgba(255,255,255,.6);
+}
+.btn-modo.ativo {
+  border-color: rgba(var(--acc-rgb), 0.6); color: var(--acc-d); background: rgba(var(--acc-rgb), 0.14);
+}
+
+.pedido-card {
+  border: 1px solid rgba(255,255,255,.7); border-radius: 8px;
+  background: rgba(255,255,255,.42);
+  backdrop-filter: blur(14px) saturate(160%); -webkit-backdrop-filter: blur(14px) saturate(160%);
+  box-shadow: 0 4px 14px rgba(43,36,30,.07), inset 0 1px 0 rgba(255,255,255,.55);
+}
+.pedido-card.novo {
+  box-shadow: 0 0 0 1px rgba(var(--mc, var(--acc-rgb)), 0.35), 0 4px 16px rgba(var(--mc, var(--acc-rgb)), 0.14);
+}
+.pedido-card.em-entrega {
+  border-color: rgba(var(--acc-rgb), 0.4);
+  box-shadow: 0 4px 16px rgba(var(--acc-rgb), 0.12);
+}
+.pedido-header { background: rgba(255,255,255,.3); border-bottom: 1px solid rgba(255,255,255,.5); }
+.pedido-id {
+  background: rgba(255,255,255,.5); border: 1px solid rgba(255,255,255,.7); border-radius: 6px;
+}
+.pedido-badge-novo {
+  background: rgba(var(--mc, var(--acc-rgb)), 0.12);
+  border: 1px solid rgba(var(--mc, var(--acc-rgb)), 0.3);
+  border-radius: 20px;
+}
+.pedido-item-qtd {
+  background: rgba(var(--mc, var(--acc-rgb)), 0.12); border: 1px solid rgba(var(--mc, var(--acc-rgb)), 0.28);
+  border-radius: 6px;
+}
+
+.btn-enviar {
+  background: rgba(255,255,255,.55); border: 1px solid rgba(255,255,255,.75);
+  backdrop-filter: blur(8px) saturate(150%); -webkit-backdrop-filter: blur(8px) saturate(150%);
+  border-radius: 8px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.6);
+}
+.btn-enviar:hover, .btn-enviar:active {
+  border-color: rgba(var(--mc, var(--acc-rgb)), 0.7); color: rgb(var(--mc, var(--acc-rgb)));
+  box-shadow: 0 2px 10px rgba(var(--mc, var(--acc-rgb)), 0.2); background: rgba(var(--mc, var(--acc-rgb)), 0.08);
+}
+.btn-enviar.enviado {
+  border-color: rgba(74, 143, 92, 0.7); color: #4a8f5c;
+  background: rgba(74, 143, 92, 0.1); box-shadow: none;
+}
+.btn-excluir { border-radius: 6px; }
+.btn-excluir:hover, .btn-excluir:active { color: #c04646; background: rgba(200,70,70,0.08); }
+
+.log-area {
+  background: rgba(255,255,255,.3); border: 1px solid rgba(255,255,255,.6); border-radius: 8px;
+  backdrop-filter: blur(10px) saturate(150%); -webkit-backdrop-filter: blur(10px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5);
+}
+.log-linha.ok    .log-msg { color: #4a8f5c; }
+.log-linha.aviso .log-msg { color: var(--acc-d); }
+.log-linha.erro  .log-msg { color: #c04646; }
+
+.toast {
+  background: rgba(255,252,244,.75); border: 1px solid rgba(255,255,255,.6); border-radius: 12px;
+  backdrop-filter: blur(16px) saturate(160%); -webkit-backdrop-filter: blur(16px) saturate(160%);
+  box-shadow: 0 8px 24px rgba(43,36,30,.14), inset 0 1px 0 rgba(255,255,255,.6);
+}
+.toast.ok    { color: #3d7a4c; }
+.toast.aviso { color: var(--acc-d); }
+.toast.erro  { color: #b34848; }

@@ -1,0 +1,85 @@
+/* ════════════════════════════════════════════════════════════════
+   TEMA-FABRICA.CSS — ServeBot
+   Preenche o contrato de variáveis de base.css com a identidade
+   visual do sistema Fábrica: âmbar industrial sobre grafite quase
+   preto, robusto + técnico, cantos chanfrados, dados monoespaçados,
+   LEDs pulsantes, faixa de hazard stripe.
+
+   Valores herdados do protótipo validado: catalogo-fabrica /
+   painel-controle-fabrica / index-controle-fabrica.
+   ════════════════════════════════════════════════════════════════ */
+
+:root{
+  /* superfícies */
+  --bg:     #17181A;
+  --bg2:    #1E2022;
+  --card:   #202224;
+
+  /* texto */
+  --ink:    #F2F1EE;
+  --ink2:   #9A9C9E;
+  --ink3:   #6B6D6F;
+
+  /* bordas */
+  --line:   rgba(255,255,255,.08);
+  --line2:  rgba(255,255,255,.15);
+
+  /* acento (âmbar industrial) */
+  --acc:    #E08A2E;
+  --acc-br: #F0A34C;
+  --acc-d:  #B56D20;
+  --acc-s:  rgba(224,138,46,.10);
+  --acc-rgb: 224,138,46;
+
+  /* estados semânticos */
+  --urg:    #D14545;
+  --urg-s:  rgba(209,69,69,.12);
+  --ok:     #4E9B5C;
+  --ok-rgb: 78,155,92;
+
+  /* superfícies escuras (usadas em heróis/headers escuros) — a
+     fábrica já é majoritariamente escura, então --deep é quase
+     preto puro, reforçando o contraste com o âmbar */
+  --deep:   #0A0A0A;
+  --deep2:  #050505;
+
+  /* tipografia — mono usado com destaque para dados técnicos
+     (SKU, tempos, contagens), reforçando o painel industrial */
+  --f:  -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --fs: -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --fm: 'SF Mono','JetBrains Mono',ui-monospace,monospace;
+
+  --ease: cubic-bezier(.3,.8,.3,1);
+  --raio: 0px;
+}
+
+/* ── ornamento de assinatura da fábrica: LED + hazard stripe ───────
+   Substitui o .orn (losango dourado) do restaurante e o .vital
+   (pulso vital) do hospital. LED pulsante para indicadores de
+   status "vivo", e uma faixa de hazard stripe para reforçar a
+   identidade industrial em heróis/headers. */
+@keyframes ledPulse{0%{transform:scale(.6);opacity:.7}100%{transform:scale(1.9);opacity:0}}
+
+.led{
+  position:relative;width:8px;height:8px;border-radius:50%;
+  background:var(--ok);flex-shrink:0;box-shadow:0 0 6px var(--ok);
+}
+.led::after{
+  content:'';position:absolute;inset:-4px;border-radius:50%;
+  border:1px solid var(--ok);opacity:.5;
+  animation:ledPulse 1.6s ease-out infinite;
+}
+.led.acc{background:var(--acc-br);box-shadow:0 0 6px var(--acc-br)}
+.led.acc::after{border-color:var(--acc-br)}
+.led.urg{background:var(--urg);box-shadow:0 0 6px var(--urg)}
+.led.urg::after{border-color:var(--urg)}
+
+.hazard{
+  height:6px;
+  background:repeating-linear-gradient(135deg,var(--acc) 0 12px,#0A0A0A 12px 24px);
+}
+
+/* corte chanfrado — usar em cards, badges e paineis para reforçar
+   a linguagem industrial (ver catalogo-fabrica .card, .chip) */
+.chanfro{clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,0 100%)}
+.chanfro-sm{clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,0 100%)}

@@ -1,0 +1,57 @@
+/* ════════════════════════════════════════════════════════════════
+   TEMA-RESTAURANTE.CSS — ServeBot
+   Preenche o contrato de variáveis de base.css com a identidade
+   visual do sistema Restaurante: marrom/dourado, tipografia
+   serifada em títulos, ornamento de losango dourado.
+
+   Este arquivo é o único que muda entre sistemas — hospital e
+   fábrica terão seu próprio tema-hospital.css / tema-fabrica.css
+   com os MESMOS nomes de variável, valores diferentes.
+   ════════════════════════════════════════════════════════════════ */
+
+:root{
+  /* superfícies */
+  --bg:     #FAF5EC;
+  --card:   #FFFFFF;
+
+  /* texto */
+  --ink:    #2B241E;
+  --ink2:   #8C8072;
+  --ink3:   #B5A996;
+
+  /* bordas */
+  --line:   rgba(43,36,30,.10);
+  --line2:  rgba(43,36,30,.18);
+
+  /* acento (dourado) */
+  --acc:    #B8863B;
+  --acc-br: #D4A45C;
+  --acc-d:  #96702F;
+  --acc-s:  rgba(184,134,59,.14);
+  --acc-rgb: 184,134,59;
+
+  /* estados semânticos */
+  --urg:    #C04646;
+  --urg-s:  rgba(192,70,70,.12);
+  --urg-rgb: 192,70,70;
+  --ok:     #4A8F5C;
+  --ok-rgb: 74,143,92;
+
+  /* superfícies escuras (usadas em heróis/headers escuros) */
+  --deep:   #3C2A1B;
+  --deep2:  #2A1C11;
+
+  /* tipografia */
+  --f:  -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --fs: Georgia,'Noto Serif','Times New Roman',serif;
+  --fm: 'JetBrains Mono','SF Mono','Roboto Mono',ui-monospace,monospace;
+
+  --ease: cubic-bezier(.22,.85,.32,1);
+  --raio: 8px;
+}
+
+/* ── ornamento de assinatura do restaurante: losango dourado ── */
+.orn{display:flex;justify-content:center;align-items:center;gap:10px;margin:6px 0}
+.orn line{stroke:var(--acc);stroke-width:1;stroke-dasharray:50;stroke-dashoffset:50;animation:drawLine .8s var(--ease) forwards}
+.orn line.r{animation-delay:.08s}
+.orn rect{fill:var(--acc);opacity:0;transform-origin:center;animation:popIn .35s var(--ease) .4s forwards}

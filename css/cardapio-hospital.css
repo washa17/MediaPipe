@@ -1,0 +1,644 @@
+/* ════════════════════════════════════════════════════════════════
+   CARDAPIO-HOSPITAL.CSS — ServeBot
+   CSS completo (estrutura + cor) do catálogo no sistema Hospital.
+
+   Construído em 2 camadas:
+   1) Base estrutural herdada de cardapio.css (T1 leito, drawer,
+      confirmação, T3 acompanhamento, modais) — garante que telas
+      sem equivalente no protótipo continuem funcionando.
+   2) Camada de identidade hospital por cima (cores, cantos retos,
+      lista em vez de grade, pulso vital) — fiel a
+      catalogo-hospital-v2.html.
+   ════════════════════════════════════════════════════════════════ */
+
+/* ── 1) variáveis de cor/tipografia do tema hospital ── */
+/* ════════════════════════════════════════════════════════════════
+   TEMA-HOSPITAL.CSS — ServeBot
+   Preenche o contrato de variáveis de base.css com a identidade
+   visual do sistema Hospital: azul clínico claro, minimalista,
+   linhas finas, cantos quase retos. Assinatura: "pulso vital"
+   (indicador de status com anel pulsante, em vez de LED piscante).
+
+   Valores herdados dos protótipos validados: catalogo-hospital-v2,
+   central-enfermagem, index-controle-hospital (acento clareado).
+   ════════════════════════════════════════════════════════════════ */
+
+:root{
+  /* superfícies */
+  --bg:     #FBFCFC;
+  --card:   #FFFFFF;
+
+  /* texto */
+  --ink:    #16232B;
+  --ink2:   #6B818C;
+  --ink3:   #A3B2B9;
+
+  /* bordas */
+  --line:   rgba(22,35,43,.08);
+  --line2:  rgba(22,35,43,.14);
+
+  /* acento (azul clínico) */
+  --acc:    #5FA3B5;
+  --acc-br: #7FBAC9;
+  --acc-d:  #3E8398;
+  --acc-s:  rgba(95,163,181,.08);
+  --acc-rgb: 95,163,181;
+
+  /* estados semânticos */
+  --urg:    #B5602E;
+  --urg-s:  rgba(181,96,46,.08);
+  --ok:     #4A8F5C;
+  --ok-rgb: 74,143,92;
+
+  /* superfícies escuras (usadas em heróis/headers escuros) */
+  --deep:   #16232B;
+  --deep2:  #0E171D;
+
+  /* tipografia — sem serifa em tudo, incluindo títulos (diferente
+     do restaurante), reforçando a sensação clínica/direta */
+  --f:  -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --fs: -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --fm: 'SF Mono','JetBrains Mono',ui-monospace,monospace;
+
+  --ease: cubic-bezier(.4,0,.2,1);
+  --raio: 3px;
+}
+
+/* ── ornamento de assinatura do hospital: pulso vital ──────────────
+   Substitui o .orn (losango dourado) do restaurante. Um indicador
+   de status calmo — escala + anel se expandindo — evocando um
+   monitor de sinais vitais sem ser literal. Usar em badges de
+   conexão, chips de destino selecionado, e como acento decorativo
+   em heróis. */
+@keyframes vitalPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(.85)}}
+@keyframes vitalRing{0%{transform:scale(.7);opacity:.6}100%{transform:scale(2.1);opacity:0}}
+
+.vital{
+  position:relative;width:6px;height:6px;border-radius:50%;
+  background:var(--acc);flex-shrink:0;
+  animation:vitalPulse 2.6s ease-in-out infinite;
+}
+.vital::after{
+  content:'';position:absolute;inset:-4px;border-radius:50%;
+  border:1px solid var(--acc);
+  animation:vitalRing 2.6s ease-out infinite;
+}
+.vital.on-dark{background:#6FB8C9}
+.vital.on-dark::after{border-color:#6FB8C9}
+
+/* traço de ECG decorativo — reaproveitar como marca d'água discreta
+   (ver catalogo-hospital-v2 .sec-ekg para exemplo de uso: tamanho
+   pequeno ~88x28px, opacidade ~55%, nunca como elemento grande) */
+@keyframes ekgDraw{to{stroke-dashoffset:0}}
+@keyframes ekgDot{to{opacity:1}}
+
+/* ── 2) base estrutural (herdada, funciona em qualquer cor) ── */
+/* ════════════════════════════════════════════════════════════════
+   CARDAPIO.CSS — ServeBot
+   Estrutura da tela de cardápio (T1 escolha de mesa, T2 grade de
+   itens, detalhe do item, gaveta de pedido, confirmação, T3
+   acompanhamento). Depende de base.css + um tema-*.css carregados
+   antes deste arquivo.
+
+   MAPA RÁPIDO:
+     HEADER                 → logo, passo atual, badge de conexão, chip da mesa
+     T1 — HERÓI + MESAS     → tela de escolha da mesa
+     T2 — CARDÁPIO          → categorias em círculo + grade de itens
+     DETALHE DO ITEM        → overlay liquid glass ao abrir um item
+     GAVETA DE PEDIDO       → drawer lateral do carrinho
+     CONFIRMAÇÃO/TOASTS     → overlay de sucesso + notificações flutuantes
+     T3 — ACOMPANHAMENTO    → lista de pedidos + modais de cancelar/detalhe
+   ════════════════════════════════════════════════════════════════ */
+
+body{overflow:hidden}
+
+.orn svg{overflow:visible}
+
+/* keyframes específicos desta tela (os genéricos estão em base.css) */
+@keyframes pulseIn{0%{transform:scale(.4)}60%{transform:scale(1.25)}100%{transform:scale(1)}}
+@keyframes tickPop{0%{transform:scale(0) rotate(-20deg)}60%{transform:scale(1.3) rotate(8deg)}100%{transform:scale(1) rotate(0)}}
+@keyframes glassUp{from{transform:translateY(34px);opacity:0}to{transform:none;opacity:1}}
+
+/* ════════════════════════════════════════════════════
+   HEADER
+   ════════════════════════════════════════════════════ */
+header{position:relative;z-index:40;display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding:16px 22px;background:var(--bg);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.logo{font-family:var(--fs);font-weight:700;font-size:18px;color:var(--ink);display:flex;align-items:center;gap:8px}
+.logo::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--acc)}
+.logo b{color:var(--acc-d)}
+.step-label{font-size:9.5px;letter-spacing:2.5px;text-transform:uppercase;color:var(--acc-d);font-weight:600}
+.step-label b{color:var(--ink3);font-weight:400}
+.header-right{display:flex;align-items:center;gap:10px}
+/* Classes reservadas para o badge de conexão MQTT (aplicar via JS quando implementado) */
+#connBadge{font-size:8px;letter-spacing:1.5px;text-transform:uppercase;color:var(--ink3);padding:3px 8px;border:1px solid var(--line);border-radius:20px}
+#connBadge.online{color:#4a8f5c;border-color:rgba(74,143,92,.3)}
+#connBadge.tentando{color:var(--acc-d);border-color:rgba(184,134,59,.3)}
+#connBadge.offline{color:rgba(214,72,72,.8);border-color:rgba(214,72,72,.3)}
+#connBadge.local{color:var(--ink3)}
+.chip{display:none;align-items:center;gap:6px;font-size:10px;letter-spacing:.5px;color:var(--ink2);padding:5px 10px 5px 8px;border:1px solid var(--line);border-radius:20px;background:var(--card)}
+.chip.vis{display:flex;animation:chipIn .35s var(--ease)}
+.chip::before{content:'';width:8px;height:8px;border-radius:50%;background:rgb(var(--mc-current));flex-shrink:0}
+
+/* ════════════════════════════════════════════════════
+   TELAS
+   O cardápio usa opacity+transform para a troca de tela,
+   controlada pela classe .vis (visível) e .out (saindo).
+   ════════════════════════════════════════════════════ */
+
+.telas{position:relative;height:calc(100% - 62px)}
+.tela{
+  position:absolute;top:0;right:0;bottom:0;left:0;
+  opacity:0;pointer-events:none;transform:translateY(10px);
+  transition:opacity .3s var(--ease),transform .3s var(--ease);
+  overflow-y:auto;
+}
+.tela.vis{opacity:1;pointer-events:auto;transform:none}
+.tela.out{opacity:0;transform:translateY(-8px)}
+
+/* ════════════════════════════════════════════════════
+   T1 — HERÓI ESCURO + ONDA + MESAS
+   ════════════════════════════════════════════════════ */
+.hero1{background:linear-gradient(160deg,var(--deep),var(--deep2));color:#F3E9D8;
+  padding:38px 24px 46px;text-align:center}
+.t1-eyebrow{font-family:var(--f);font-size:10px;letter-spacing:3px;text-transform:uppercase;color:var(--acc);font-weight:600}
+.t1titulo{font-family:var(--fs);font-weight:700;font-size:27px;margin-top:8px;line-height:1.2}
+.t1sub{font-size:12px;color:rgba(243,233,216,.7);margin-top:8px;max-width:280px;margin-left:auto;margin-right:auto;line-height:1.55}
+.wave1{display:block;width:100%;height:40px;margin-bottom:-1px}
+
+.t1body{padding:6px 22px 40px;display:flex;flex-direction:column;align-items:center;gap:26px}
+.why{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;max-width:420px}
+.why-i{display:flex;flex-direction:column;align-items:center;gap:7px;width:76px}
+.why-i .ic{width:48px;height:48px;border-radius:50%;background:var(--deep);color:var(--acc);
+  display:flex;align-items:center;justify-content:center;box-shadow:0 5px 14px rgba(60,42,27,.22)}
+.why-i .ic svg{width:20px;height:20px}
+.why-i .lb{font-size:8.5px;letter-spacing:.3px;text-align:center;color:var(--ink2);line-height:1.3}
+
+.mesas{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+.bm{position:relative;display:flex;flex-direction:column;align-items:center;gap:9px;
+  width:110px;background:var(--card);border:1px solid var(--line);border-radius:14px;
+  padding:20px 8px 15px;transition:transform .2s var(--ease),border-color .2s,background .2s;
+  box-shadow:0 3px 10px rgba(139,100,40,.08);animation:riseIn .5s var(--ease) both}
+.bm:nth-of-type(1){animation-delay:.05s}.bm:nth-of-type(2){animation-delay:.12s}.bm:nth-of-type(3){animation-delay:.19s}
+.bm:active{transform:scale(.95)}
+.bm-dot{width:40px;height:40px;border-radius:50%;background:radial-gradient(circle at 35% 30%,rgb(var(--mc)),rgba(var(--mc),.75));
+  box-shadow:0 0 0 4px rgba(var(--mc),.12)}
+.bm-nome{font-family:var(--fs);font-size:13.5px;color:var(--ink)}
+.bm-cor{font-size:8.5px;letter-spacing:1.3px;text-transform:uppercase;color:var(--ink3)}
+.bm-ck{position:absolute;top:12px;right:12px;width:18px;height:18px;border-radius:50%;border:1px solid var(--line);background:var(--bg);
+  display:flex;align-items:center;justify-content:center;font-size:9px;color:transparent;transition:all .2s var(--ease)}
+.bm.sel{border-color:rgb(var(--mc));background:rgba(var(--mc),.05);transform:scale(1.02)}
+.bm.sel .bm-ck{background:rgb(var(--mc));color:#fff;border-color:transparent}
+
+.btn-av{width:100%;max-width:360px;height:50px;background:linear-gradient(160deg,var(--acc-br),var(--acc));
+  border-radius:30px;color:#2A1C11;font-size:11.5px;font-weight:700;letter-spacing:1.3px;text-transform:uppercase;
+  transition:transform .18s var(--ease),box-shadow .18s var(--ease);box-shadow:0 8px 20px rgba(184,134,59,.25)}
+.btn-av:active{transform:scale(.97)}
+.btn-av:disabled{background:var(--line2);color:var(--ink3);box-shadow:none;cursor:not-allowed}
+.btn-av.outline{background:transparent;border:1.5px solid var(--line2);color:var(--ink2);box-shadow:none}
+
+/* ════════════════════════════════════════════════════
+   T2 — CARDÁPIO
+   ════════════════════════════════════════════════════ */
+.t2top{padding:20px 22px 0;max-width:720px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.t2lbl{font-family:var(--fs);font-weight:700;font-size:19px}
+.btn-v{font-size:11px;color:var(--ink2);padding:8px 4px}
+.btn-v.bloqueado{opacity:.35}
+.hamb{position:relative;width:40px;height:40px;border-radius:10px;background:var(--card);border:1px solid var(--line);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;flex-shrink:0}
+.hamb span:not(.hamb-badge){width:17px;height:1.5px;background:var(--ink2);border-radius:2px}
+.hamb-badge{position:absolute;top:-6px;right:-6px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;
+  background:var(--acc);color:#fff;font-size:9.5px;font-weight:700;display:none;align-items:center;justify-content:center;
+  box-shadow:0 2px 7px rgba(184,134,59,.45)}
+.hamb-badge.on{display:flex}
+
+.cat-wrap{max-width:720px;margin:0 auto;padding:18px 22px 0}
+.cat-circles{display:flex;gap:22px;justify-content:center;overflow-x:auto;overflow-y:visible;flex-shrink:0;padding:4px 2px 6px}
+.cc{flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer}
+.cc-ring{width:56px;height:56px;border-radius:50%;background:var(--card);border:2px solid var(--line);
+  display:flex;align-items:center;justify-content:center;color:var(--ink2);transition:all .2s var(--ease);
+  box-shadow:0 2px 8px rgba(43,36,30,.06)}
+.cc-ring svg{width:23px;height:23px}
+.cc.on .cc-ring{border-color:var(--acc);color:var(--acc-d);transform:translateY(-2px)}
+.cc-label{font-size:9px;letter-spacing:1px;text-transform:uppercase;color:var(--ink3)}
+.cc.on .cc-label{color:var(--acc-d);font-weight:700}
+
+.sec-head{max-width:720px;margin:0 auto;padding:20px 22px 0;text-align:center;flex-shrink:0}
+.sec-eyebrow{font-size:9.5px;letter-spacing:3px;text-transform:uppercase;color:var(--acc);font-weight:600}
+.sec-title{font-family:var(--fs);font-weight:700;font-size:23px;margin-top:4px}
+
+.grade{max-width:720px;margin:0 auto;padding:16px 22px 100px;display:grid;grid-template-columns:repeat(2,1fr);gap:15px}
+@media (min-width:560px){.grade{grid-template-columns:repeat(3,1fr)}}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;
+  transition:transform .15s var(--ease),border-color .2s;box-shadow:0 3px 12px rgba(43,36,30,.06);
+  cursor:pointer;animation:cardIn .4s var(--ease) both}
+.card:active{transform:scale(.96)}
+.card.on{border-color:var(--acc)}
+.card-photo{position:relative;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;
+  background-size:cover;background-position:center;overflow:hidden}
+.card-photo[data-cat="cafes"]{background-image:linear-gradient(150deg,#F0E2C4,#DEC183)}
+.card-photo[data-cat="geladas"]{background-image:linear-gradient(150deg,#CFE3E0,#8FBFB9)}
+.card-photo[data-cat="padaria"]{background-image:linear-gradient(150deg,#EAD8BC,#D3A96E)}
+.card-photo[data-cat="doces"]{background-image:linear-gradient(150deg,#EFDCD2,#D9AE9A)}
+/* .has-img não precisa mais definir background-image: o estilo
+   inline (via style="background-image:url(...)") já tem prioridade
+   natural sobre as regras de [data-cat] abaixo, sem precisar de
+   !important nem da técnica var()+url() (que é frágil em alguns
+   WebViews — ver nota no cardapio.js). Esta classe só serve para
+   esconder o ícone SVG de fallback quando há foto real. */
+.card-ic{width:34px;height:34px;color:rgba(43,36,30,.42)}
+.card-photo.has-img .card-ic{display:none}
+.card-tag{position:absolute;top:8px;left:8px;background:var(--ink);color:#fff;font-size:7.5px;letter-spacing:.5px;
+  text-transform:uppercase;padding:3px 8px;border-radius:20px;font-weight:600;z-index:2}
+.card-badge{position:absolute;top:8px;right:8px;min-width:21px;height:21px;padding:0 6px;border-radius:11px;
+  background:var(--acc);color:#fff;font-size:10.5px;font-weight:700;display:none;align-items:center;justify-content:center;
+  box-shadow:0 2px 6px rgba(0,0,0,.2);z-index:2}
+.card-badge.on{display:flex;animation:pulseIn .3s var(--ease)}
+.card-body{padding:11px 12px 13px}
+.card-nome{font-family:var(--fs);font-weight:700;font-size:13.5px;line-height:1.25;margin-bottom:3px}
+.card-desc{font-size:9.5px;color:var(--ink3);font-style:italic;margin-bottom:7px;line-height:1.3}
+.card-preco{font-size:12px;color:var(--acc-d);font-weight:700;font-variant-numeric:tabular-nums}
+
+/* ════════════════════════════════════════════════════
+   DETALHE DO ITEM — LIQUID GLASS
+   ════════════════════════════════════════════════════ */
+.glassOv{position:fixed;top:0;right:0;bottom:0;left:0;z-index:210;display:none;align-items:flex-start;justify-content:center;
+  padding:18px 14px 0;background:rgba(20,14,8,.28);backdrop-filter:blur(6px) saturate(120%);-webkit-backdrop-filter:blur(6px) saturate(120%);
+  animation:glassFadeIn .3s var(--ease)}
+.glassOv.vis{display:flex}
+@keyframes glassFadeIn{from{opacity:0}to{opacity:1}}
+.glassBgPhoto{display:none}
+.glassCard{position:relative;width:100%;max-width:420px;max-height:calc(100% - 18px);overflow-y:auto;
+  background:linear-gradient(180deg,rgba(255,252,244,.7),rgba(255,250,240,.55));
+  backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%);
+  border:1px solid rgba(255,255,255,.6);box-shadow:0 16px 44px rgba(20,14,8,.3),inset 0 1px 0 rgba(255,255,255,.7);
+  border-radius:20px;padding:18px 18px 20px;display:flex;flex-direction:column;gap:13px;animation:glassDown .32s var(--ease)}
+@keyframes glassDown{from{opacity:0;transform:translateY(-16px) scale(.97)}to{opacity:1;transform:none}}
+.glass-top{display:flex;gap:12px;align-items:flex-start}
+.glass-thumb{width:64px;height:64px;border-radius:14px;background-size:cover;background-position:center;flex-shrink:0;
+  background-color:rgba(184,134,59,.12);display:flex;align-items:center;justify-content:center;color:var(--acc-d);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.4), 0 2px 8px rgba(0,0,0,.15)}
+.glass-thumb svg{width:30px;height:30px}
+.glass-thumb.has-img svg{display:none}
+.glassClose{position:absolute;top:14px;right:14px;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.3);
+  border:1px solid rgba(255,255,255,.4);backdrop-filter:blur(6px);color:var(--ink);font-size:13px;display:flex;align-items:center;justify-content:center;z-index:2}
+.glassPanel{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.glass-nome{font-family:var(--fs);font-weight:700;font-size:17px;color:var(--ink);padding-right:26px}
+.glass-desc{font-size:11.5px;color:var(--ink2);font-style:italic}
+.glass-preco{font-size:11.5px;color:var(--acc-d);font-weight:700;margin-top:2px}
+.glass-hint{font-size:9.5px;letter-spacing:.8px;text-transform:uppercase;color:var(--ink3);margin-top:2px}
+.glass-itens{display:flex;flex-direction:column;gap:8px}
+.sv-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:rgba(255,255,255,.35);
+  border:1px solid rgba(255,255,255,.5);border-radius:10px;padding:11px 13px;transition:all .2s}
+.sv-row.on{background:var(--acc-s);border-color:rgba(184,134,59,.35)}
+.sv-var{font-size:13px;color:var(--ink);text-transform:capitalize}
+.sv-ctrl{display:flex;align-items:center;gap:12px}
+.svb{width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.5);color:var(--ink);font-size:14px;
+  display:flex;align-items:center;justify-content:center;transition:transform .15s,background .2s}
+.svb:active{transform:scale(.85);background:var(--acc-s)}
+.svn{min-width:15px;text-align:center;font-size:13px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.svn.on{color:var(--acc-d);font-weight:700}
+.glass-btn{width:100%;height:48px;background:linear-gradient(160deg,var(--acc-br),var(--acc));color:#2A1C11;
+  border-radius:12px;font-size:11.5px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;
+  box-shadow:0 6px 16px rgba(0,0,0,.15);transition:transform .15s var(--ease)}
+.glass-btn:active{transform:scale(.97)}
+::view-transition-old(morph-plate),::view-transition-new(morph-plate){animation-duration:.4s;animation-timing-function:cubic-bezier(.22,.85,.32,1)}
+
+/* ════════════════════════════════════════════════════
+   GAVETA DE PEDIDO — visual premium (liquid glass)
+   ════════════════════════════════════════════════════ */
+.drawerOv{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(20,14,8,.35);backdrop-filter:blur(2px);z-index:190;
+  opacity:0;pointer-events:none;transition:opacity .3s var(--ease)}
+.drawerOv.vis{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(400px,88vw);z-index:200;color:#2B241E;
+  background:linear-gradient(165deg,rgba(58,42,27,.55),rgba(30,20,12,.65));
+  backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%);
+  border-left:1px solid rgba(255,255,255,.18);
+  display:flex;flex-direction:column;transform:translateX(100%);transition:transform .38s var(--ease);
+  box-shadow:-16px 0 40px rgba(0,0,0,.35),inset 1px 0 0 rgba(255,255,255,.08)}
+.drawer.vis{transform:none}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;padding:22px 20px 16px;
+  border-bottom:1px solid rgba(255,255,255,.14)}
+.drawer-head-l{display:flex;align-items:center;gap:10px}
+.drawer-head-l span:last-child{font-family:var(--fs);font-weight:700;font-size:17px;letter-spacing:.2px;color:#F3E9D8}
+.drawer-bag{width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.12);
+  border:1px solid rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;color:var(--acc-br);flex-shrink:0}
+.drawer-bag svg{width:17px;height:17px}
+.drawer-close{width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.18);
+  display:flex;align-items:center;justify-content:center;font-size:13px;transition:background .2s,transform .15s}
+.drawer-close:active{transform:scale(.9);background:rgba(255,255,255,.2)}
+.drawer-mesa{padding:14px 20px 0;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:var(--acc-br);font-weight:600}
+.drawer-lista{flex:1;overflow-y:auto;padding:14px 20px 6px;display:flex;flex-direction:column;gap:10px}
+.drawer-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10.5px;letter-spacing:1px;
+  text-transform:uppercase;color:rgba(243,233,216,.5);text-align:center;padding:0 30px}
+.dl-item{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:13px;
+  background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.16);animation:riseIn .3s var(--ease) both;
+  transition:background .2s}
+.dl-em{width:42px;height:42px;border-radius:10px;background:rgba(255,255,255,.14);flex-shrink:0;background-size:cover;background-position:center;
+  display:flex;align-items:center;justify-content:center;color:var(--acc-br);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+.dl-em svg{width:19px;height:19px}
+.dl-nome{font-size:12.5px;color:#F3E9D8;font-weight:600}
+.dl-var{font-size:10px;color:rgba(243,233,216,.55);margin-top:2px}
+.dl-qt{font-size:10.5px;color:rgba(243,233,216,.6);margin-left:auto;flex-shrink:0}
+.dl-sub{font-size:12px;color:var(--acc-br);font-weight:700;min-width:56px;text-align:right;flex-shrink:0}
+.drawer-foot{padding:18px 20px 22px;border-top:1px solid rgba(255,255,255,.14)}
+.drawer-total-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:14px}
+.drawer-total-row span:first-child{font-size:10.5px;letter-spacing:1.6px;text-transform:uppercase;color:rgba(243,233,216,.6)}
+.drawer-total-row span:last-child{font-family:var(--fs);font-weight:700;font-size:22px;color:var(--acc-br)}
+.drawer-btn{width:100%;height:52px;background:linear-gradient(160deg,var(--acc-br),var(--acc));color:#2A1C11;border:none;
+  border-radius:12px;font-size:11.5px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;
+  box-shadow:0 8px 20px rgba(184,134,59,.3);transition:transform .15s var(--ease),box-shadow .2s}
+.drawer-btn:active{transform:scale(.97)}
+.drawer-btn:disabled{background:rgba(255,255,255,.1);color:rgba(243,233,216,.35);box-shadow:none}
+
+/* ════════════════════════════════════════════════════
+   MODAIS DE PEDIDO (base .ovc/.sc compartilhada)
+   Usada pelos modais 7 (cancelar) e 8 (detalhe) do HTML
+   ════════════════════════════════════════════════════ */
+.ovc{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(43,36,30,.4);backdrop-filter:blur(3px);
+  z-index:220;display:none;align-items:flex-end;justify-content:center}
+.ovc.vis{display:flex}
+.sc{width:100%;max-width:460px;background:var(--card);border-radius:20px 20px 0 0;padding:22px 22px 26px;
+  display:flex;flex-direction:column;gap:14px;animation:glassUp .3s var(--ease)}
+.sc-hnd{width:36px;height:4px;border-radius:3px;background:var(--line);margin:-6px auto 4px}
+
+/* ─ modal 7 · confirmar cancelamento ─ */
+.sc-tit{font-family:var(--fs);font-weight:700;font-size:18px}
+.sc-mesa{font-size:12px;color:var(--ink2);line-height:1.5}
+.sc-btns{display:flex;gap:10px;margin-top:4px}
+.sc-btns button{flex:1;height:46px;border-radius:10px;font-size:10.5px;letter-spacing:.5px;font-weight:700}
+.sc-cancel{background:var(--bg);color:var(--ink2);border:1px solid var(--line)}
+.sc-ok{background:rgba(214,72,72,.9);color:#fff}
+
+/* ─ modal 8 · detalhe do pedido ─ */
+.sc-det{max-height:78vh;overflow-y:auto}
+.det-head{display:flex;align-items:center;justify-content:space-between}
+.det-id{font-family:var(--fs);font-weight:700;font-size:18px}
+.det-status{font-size:9.5px;letter-spacing:1.3px;text-transform:uppercase;color:var(--acc-d);
+  background:var(--acc-s);border-radius:20px;padding:4px 10px}
+.det-status.cancelado{color:rgba(214,72,72,.85);background:rgba(214,72,72,.1)}
+.det-mesa{font-size:11px;color:var(--ink2)}
+.det-lista{display:flex;flex-direction:column;gap:0;border-top:1px solid var(--line)}
+.det-item{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:11px 2px;border-bottom:1px solid var(--line)}
+.det-item-nome{font-size:12.5px;color:var(--ink);line-height:1.35}
+.det-item-var{font-size:10px;color:var(--ink3)}
+.det-item-qt{font-size:11px;color:var(--ink2);white-space:nowrap}
+.det-item-sub{font-size:12px;color:var(--ink);font-weight:600;white-space:nowrap}
+.det-total-row{display:flex;justify-content:space-between;align-items:center;padding-top:6px}
+.det-total-lb{font-size:10.5px;letter-spacing:1px;text-transform:uppercase;color:var(--ink2)}
+.det-total-val{font-family:var(--fs);font-weight:700;font-size:17px;color:var(--acc-d)}
+.det-close{width:100%;height:46px;border-radius:10px;background:var(--bg);border:1px solid var(--line);
+  color:var(--ink2);font-size:10.5px;letter-spacing:.5px;font-weight:700}
+
+/* ════════════════════════════════════════════════════
+   OVERLAY DE SUCESSO (item 4 do HTML)
+   ════════════════════════════════════════════════════ */
+.ovs{display:none;position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(28,20,12,.92);backdrop-filter:blur(8px);
+  z-index:230;align-items:center;justify-content:center}
+.ovs.vis{display:flex}
+.suc{text-align:center;animation:popin .4s cubic-bezier(.34,1.56,.64,1)}
+@keyframes popin{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:scale(1)}}
+.suc-em{font-size:50px;display:block;margin-bottom:14px}
+.suc-t{font-family:var(--fs);font-weight:700;font-size:18px;color:#fff;margin-bottom:6px}
+.suc-s{font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--acc-br)}
+
+/* ════════════════════════════════════════════════════
+   TOASTS (item 1 do HTML)
+   ════════════════════════════════════════════════════ */
+.toasts{position:fixed;top:70px;right:16px;z-index:300;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.toast{background:var(--ink);color:#fff;border-radius:8px;padding:10px 16px;font-size:11px;
+  box-shadow:0 6px 18px rgba(43,36,30,.22);animation:toIn .2s var(--ease),toOut .25s var(--ease) 2.75s forwards}
+@keyframes toIn{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}
+@keyframes toOut{to{opacity:0}}
+
+/* ════════════════════════════════════════════════════
+   T3 — ACOMPANHAR PEDIDOS
+   ════════════════════════════════════════════════════ */
+.t3wrap{max-width:520px;margin:0 auto;padding:36px 22px 100px;display:flex;flex-direction:column;align-items:center;gap:22px}
+.ac-list{width:100%;display:flex;flex-direction:column;gap:13px}
+.ac-vazio{text-align:center;padding:36px 20px;font-size:10.5px;letter-spacing:1.5px;text-transform:uppercase;color:var(--ink3)}
+.ac-card{width:100%;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 16px;
+  display:flex;flex-direction:column;align-items:center;gap:13px;box-shadow:0 3px 12px rgba(43,36,30,.06);animation:riseIn .4s var(--ease) both}
+.ac-card.ac-cancelado{opacity:.42}
+.ac-card-head{width:100%;display:flex;justify-content:space-between;align-items:center}
+.ac-id{font-family:var(--fs);font-size:12.5px;color:var(--ink2)}
+.ac-x{background:none;border:1px solid rgba(214,72,72,.3);color:rgba(214,72,72,.85);border-radius:20px;padding:5px 11px;
+  font-size:9.5px;letter-spacing:.5px;text-transform:uppercase}
+.ac-steps{display:flex;align-items:center;gap:8px;width:100%}
+.ac-step{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:8.5px;letter-spacing:.5px;
+  text-transform:uppercase;color:var(--ink3);position:relative}
+.ac-step:not(:last-child)::after{content:'';position:absolute;top:5px;left:55%;width:90%;height:1px;background:var(--line)}
+.ac-dot{width:10px;height:10px;border-radius:50%;border:1px solid var(--line2);background:var(--bg);transition:all .3s var(--ease);z-index:1}
+.ac-step.on .ac-dot{border-color:var(--acc);background:var(--acc);box-shadow:0 0 0 4px var(--acc-s)}
+.ac-step.on{color:var(--acc-d);font-weight:700}
+.ac-step.done .ac-dot{border-color:var(--acc);background:var(--acc)}
+.ac-step.done{color:var(--ink2)}
+.ac-status{font-size:11.5px;color:var(--ink);text-align:center}
+.ac-total-bar{width:100%;display:flex;align-items:center;justify-content:space-between;
+  background:var(--deep);color:#F3E9D8;border-radius:14px;padding:14px 18px;
+  box-shadow:0 6px 18px rgba(60,42,27,.18)}
+.ac-total-lb{font-size:9.5px;letter-spacing:1.8px;text-transform:uppercase;color:var(--acc-br)}
+.ac-total-val{font-family:var(--fs);font-weight:700;font-size:18px;color:#fff}
+
+/* ════════════════════════════════════════════════════════════════
+   3) CAMADA DE IDENTIDADE HOSPITAL
+   Overrides visuais por cima da base estrutural — cantos quase
+   retos, linhas finas em vez de sombra, tipografia mais leve,
+   estrutura de lista para os itens (em vez de grid de cards).
+   ════════════════════════════════════════════════════════════════ */
+
+body{font-weight:400}
+
+/* header mais discreto, linha fina de acento no lugar do ponto dourado */
+.logo::before{display:none}
+header{border-bottom:1px solid var(--line)}
+header::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--acc);width:64px;margin:0 24px}
+
+/* ── T1 — hero de boas-vindas: reconstruído na linguagem hospital,
+   sem onda decorativa nem círculos "grãos selecionados" (que eram
+   específicos do restaurante). Fiel a catalogo-hospital-v2 T1. ── */
+.hero1{background:var(--card);color:var(--ink);padding:38px 26px 22px;position:relative}
+.t1-eyebrow{font-size:9.5px;letter-spacing:3px;text-transform:uppercase;color:var(--acc-d);font-weight:700}
+.t1titulo{font-family:var(--f);font-weight:300;font-size:30px;margin-top:10px;line-height:1.15;letter-spacing:-.5px;color:var(--ink)}
+.t1sub{font-size:12.5px;color:var(--ink2);margin-top:12px;max-width:340px;line-height:1.6}
+.wave1{display:none} /* onda decorativa é exclusiva do restaurante */
+
+.why{display:flex;gap:0;border:1px solid var(--line);margin-top:20px;max-width:400px}
+.why-i{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:0;width:auto;
+  padding:10px 12px;border-right:1px solid var(--line)}
+.why-i:last-child{border-right:none}
+.why-i .ic{width:auto;height:auto;border-radius:0;background:none;color:var(--acc-d);margin-bottom:6px}
+.why-i .ic svg{width:16px;height:16px}
+.why-i .lb{font-size:7.5px;letter-spacing:.6px;text-transform:uppercase;color:var(--ink3);text-align:left;line-height:1.3}
+
+/* ── painel de estatísticas (.t1-status) — substitui os selos .why
+   quando #whyWrap é usado no modo estatística (ver renderStatusPainel
+   em cardapio.js). Fiel a catalogo-hospital-v2 T1. ── */
+.t1-status{display:flex;gap:0;border:1px solid var(--line);margin-top:22px;max-width:400px}
+.t1-stat{flex:1;padding:9px 12px;border-right:1px solid var(--line)}
+.t1-stat:last-child{border-right:none}
+.t1-stat-val{font-size:15px;font-weight:700;color:var(--acc-d);font-variant-numeric:tabular-nums}
+.t1-stat-lb{font-size:7.5px;letter-spacing:1px;text-transform:uppercase;color:var(--ink3);margin-top:2px}
+
+.t1body{padding:26px 26px 40px}
+
+/* ── T1 — leitos: lista horizontal (ícone|nome+cor|check), linhas
+   finas, fiel a catalogo-hospital-v2.html — sobrescreve por completo
+   o .bm em coluna herdado do restaurante. ── */
+.leitos-lbl{font-size:9.5px;letter-spacing:2px;text-transform:uppercase;color:var(--ink3);font-weight:700;
+  border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:0}
+.mesas{display:flex;flex-direction:column;border:1px solid var(--line);gap:0}
+.bm{position:relative;display:flex;flex-direction:row;align-items:center;gap:14px;
+  width:100%;text-align:left;padding:16px 16px;border:none;border-bottom:1px solid var(--line);
+  border-radius:0;box-shadow:none;background:var(--card);transition:background .15s var(--ease)}
+.bm:last-child{border-bottom:none}
+.bm-dot{width:8px;height:34px;border-radius:1px;flex-shrink:0;background:rgb(var(--mc));
+  box-shadow:none}
+.bm-dot::after{display:none}
+.bm-ic{width:30px;height:30px;flex-shrink:0;color:var(--ink3);display:flex;align-items:center;justify-content:center}
+.bm-ic svg{width:100%;height:100%}
+.bm.sel .bm-ic{color:var(--acc-d)}
+.bm-info{display:flex;flex-direction:column;gap:2px}
+.bm-nome{font-family:var(--f);font-weight:600;font-size:14px;color:var(--ink)}
+.bm-cor{font-size:9px;letter-spacing:1.2px;text-transform:uppercase;color:var(--ink3)}
+.bm-ck{position:static;margin-left:12px;width:20px;height:20px;border-radius:0;
+  border:1.5px solid var(--line2);background:var(--card);flex-shrink:0}
+.bm.sel{background:var(--acc-s);border-bottom-color:var(--line)}
+.bm.sel .bm-ck{background:var(--acc);color:#fff;border-color:var(--acc)}
+
+/* T2 — categorias: abas com ícone (já geradas via JS/renderCategorias) permanecem OK com a base; ajusta só a cor ativa */
+.cc.on .cc-ring{border-color:var(--acc);color:var(--acc-d);background:var(--acc-s)}
+
+/* ── grade vira lista: estrutura fiel a catalogo-hospital-v2 ── */
+.grade{display:block;padding:16px 22px 100px;max-width:720px;margin:0 auto}
+
+/* cabeçalho de seção (#secTitle/#secEyebrow fixos no HTML) com traço
+   de ECG decorativo sobreposto — fiel a catalogo-hospital-v2 .sec-ekg */
+.sec-head{position:relative;text-align:left;padding:22px 26px 0;max-width:720px;margin:0 auto}
+.sec-eyebrow{display:none} /* "nosso cardápio" é linguagem de restaurante */
+.sec-ekg{position:absolute;top:6px;right:26px;width:88px;height:28px;opacity:.55;pointer-events:none}
+.sec-ekg path{stroke:var(--acc);stroke-width:1.5;fill:none;stroke-linecap:round;stroke-linejoin:round;
+  stroke-dasharray:260;stroke-dashoffset:260;animation:ekgDraw 1.4s cubic-bezier(.4,0,.2,1) .2s forwards}
+.sec-ekg circle{fill:var(--acc);opacity:0;animation:ekgDot .4s ease .1s forwards}
+.sec-count{font-size:10px;color:var(--ink3);margin-top:6px;letter-spacing:.3px}
+
+.lista{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.item{position:relative;display:flex;align-items:center;gap:14px;padding:16px 4px;
+  border-bottom:1px solid var(--line);cursor:pointer;transition:background .15s var(--ease);
+  animation:fadeUp .35s var(--ease) both}
+.item:active{background:var(--acc-s)}
+.item.on{background:var(--acc-s)}
+.item-mk{width:3px;align-self:stretch;background:transparent;flex-shrink:0;transition:background .15s}
+.item.on .item-mk{background:var(--acc)}
+.item-foto{width:52px;height:52px;flex-shrink:0;border:1px solid var(--line);overflow:hidden;position:relative;
+  background:linear-gradient(150deg,#E7EEEF,#D3E0E2);background-size:cover;background-position:center}
+.item.on .item-foto{border-color:var(--acc)}
+.item-body{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
+.item-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.item-nome{font-size:13.5px;font-weight:600;color:var(--ink)}
+.item-reg{font-size:8.5px;color:var(--ink3);letter-spacing:.3px}
+.item-urg{font-size:8px;letter-spacing:1px;text-transform:uppercase;color:var(--urg);
+  border:1px solid rgba(181,96,46,.35);padding:2px 6px;font-weight:700}
+.item-desc{font-size:10.5px;color:var(--ink2);line-height:1.4}
+.item-meta{display:flex;align-items:center;gap:8px;margin-top:5px}
+.item-estoque{font-size:10px;color:var(--acc-d);font-weight:600;font-variant-numeric:tabular-nums}
+.item-estoque.baixo{color:var(--urg)}
+.item-bar{width:52px;height:4px;background:var(--line);position:relative;overflow:hidden}
+.item-bar-fill{position:absolute;left:0;top:0;bottom:0;background:var(--acc)}
+.item-bar-fill.baixo{background:var(--urg)}
+.item-qtd-badge{width:26px;height:26px;border:1px solid var(--line2);flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--ink3);
+  border-radius:0}
+.item-qtd-badge.on{border-color:var(--acc);color:var(--acc);background:var(--card)}
+
+/* rodapé da lista de itens — sincronização + terminais ativos */
+.footer{max-width:720px;margin:0 auto;padding:16px 22px 40px;display:flex;align-items:center;justify-content:space-between;
+  border-top:1px solid var(--line)}
+.footer-l{font-size:8.5px;letter-spacing:1px;text-transform:uppercase;color:var(--ink3);display:flex;align-items:center;gap:7px}
+.footer-r{display:flex;gap:14px}
+.footer-r span{font-size:8.5px;color:var(--ink3);display:flex;align-items:center;gap:5px}
+.footer-r b{color:var(--acc-d);font-weight:700}
+
+/* seção título com estilo hospital: leve, sem ornamento dourado */
+.sec-title{font-weight:300;font-size:26px;letter-spacing:-.5px}
+.orn{display:none}
+
+/* botões: cantos quase retos */
+.btn-av, .btn-v, .drawer-btn, .glass-btn, .sc-ok, .sc-cancel { border-radius:3px; }
+.card, .bm, .drawer, .glassCard, .sc { border-radius:3px; }
+
+/* pulso vital — assinatura do hospital, usado no chip/badge de conexão */
+.chip::before{content:'';width:8px;height:8px;border-radius:50%;background:rgb(var(--mc-current,var(--acc-rgb)));
+  animation:vitalPulse 2.6s ease-in-out infinite}
+
+/* ════════════════════════════════════════════════════
+   POPUP DE VARIEDADE/QUANTIDADE (glass) — versão hospital
+   Sóbrio, sólido (sem "liquid glass"), cantos retos, com o
+   mesmo traço de ECG do catálogo como assinatura do overlay.
+   ════════════════════════════════════════════════════ */
+.glassOv{background:rgba(20,24,26,.55);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.glassCard{background:var(--card);backdrop-filter:none;-webkit-backdrop-filter:none;
+  border:1px solid var(--line);box-shadow:0 20px 50px rgba(20,30,32,.25);border-radius:2px}
+.glass-thumb{border-radius:2px;background-color:var(--bg2);box-shadow:none;border:1px solid var(--line)}
+.glassClose{border-radius:2px;background:var(--bg2);border:1px solid var(--line2);backdrop-filter:none}
+.glass-nome{font-family:var(--f);font-weight:600}
+.glass-itens{gap:0;border-top:1px solid var(--line)}
+.sv-row{background:var(--bg2);border:none;border-bottom:1px solid var(--line);border-radius:0;padding:13px 4px}
+.sv-row:last-child{border-bottom:none}
+.sv-row.on{background:var(--acc-s);border-color:var(--line)}
+.sv-var{font-weight:600;color:var(--ink)}
+.svb{border-radius:2px;background:var(--card);border:1px solid var(--line2);color:var(--ink)}
+.svb:active{background:var(--acc-s);border-color:var(--acc)}
+.svn.on{color:var(--acc-d)}
+.glass-btn{background:var(--acc);color:#fff;border-radius:2px;box-shadow:none}
+
+/* ════════════════════════════════════════════════════
+   GAVETA DO CARRINHO (drawer) — versão hospital
+   ════════════════════════════════════════════════════ */
+.drawerOv{background:rgba(20,24,26,.5)}
+.drawer{background:var(--bg);color:var(--ink);border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(20,30,32,.15)}
+.drawer-head{border-bottom:1px solid var(--line)}
+.drawer-head-l span:last-child{color:var(--ink)}
+.drawer-bag{background:var(--bg2);color:var(--acc-d);border-radius:2px}
+.drawer-close{border-radius:2px;background:var(--bg2);color:var(--ink);border:1px solid var(--line2)}
+.drawer-mesa{color:var(--ink3)}
+.dl-item{border-radius:0;border-bottom:1px solid var(--line);background:transparent;padding-left:0;padding-right:0}
+.dl-em{border-radius:2px;background-color:var(--bg2);background-size:cover;background-position:center;color:var(--ink3)}
+.dl-nome{color:var(--ink)}
+.dl-var{color:var(--ink3)}
+.dl-qt{color:var(--ink3)}
+.dl-sub{color:var(--acc-d)}
+.drawer-foot{border-top:1px solid var(--line)}
+.drawer-total-row span:first-child{color:var(--ink3)}
+.drawer-total-row span:last-child{color:var(--acc-d)}
+.drawer-btn{background:var(--acc);color:#fff;border-radius:2px;box-shadow:none}
+.drawer-btn:disabled{background:var(--line2);color:var(--ink3)}
+
+/* ════════════════════════════════════════════════════
+   TELA "ACOMPANHAR PEDIDOS" (T3) — versão hospital
+   Cards de solicitação sóbrios, com traço vital na barra de
+   progresso no lugar da barra dourada do restaurante.
+   ════════════════════════════════════════════════════ */
+.ac-card{background:var(--card);border:1px solid var(--line);border-radius:2px;box-shadow:none}
+.ac-id{color:var(--ink3)}
+.ac-x{border-radius:2px;color:var(--urg);border-color:rgba(198,72,58,.35)}
+.ac-step:not(:last-child)::after{background:var(--line)}
+.ac-dot{border-radius:50%;background:var(--bg);border:1px solid var(--line2)}
+.ac-step.on .ac-dot{border-color:var(--acc);background:var(--acc);box-shadow:0 0 0 4px var(--acc-s)}
+.ac-step.done .ac-dot{border-color:var(--acc);background:var(--acc)}
+.ac-step.on{color:var(--acc-d)}
+.ac-status{color:var(--ink)}
+
+/* ════════════════════════════════════════════════════
+   MODAIS (confirmar cancelamento / detalhe do pedido)
+   — versão hospital: cantos retos, sem sombra pesada
+   ════════════════════════════════════════════════════ */
+.sc{border-radius:2px 2px 0 0;box-shadow:0 -8px 30px rgba(20,30,32,.15)}
+.sc-hnd{background:var(--line2);border-radius:1px}
+.sc-btns button{border-radius:2px}
+.sc-cancel{background:var(--bg2);color:var(--ink2);border:1px solid var(--line)}
+.sc-ok{background:var(--urg)}
+.det-status{border-radius:2px}
+.det-close{border-radius:2px}

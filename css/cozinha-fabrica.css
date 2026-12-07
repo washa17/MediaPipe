@@ -1,0 +1,93 @@
+/* ════════════════════════════════════════════════════════════════
+   COZINHA-FABRICA.CSS — ServeBot
+   Camada de identidade visual do "Painel de Controle" (mesma tela
+   de cozinha.html, com TERMOS trocados pelo runtime) para o sistema
+   Fábrica. Industrial, mono, sobre grafite quase preto, cantos
+   chanfrados, com o LED pulsante (.led, definido em tema-fabrica.css)
+   como assinatura de status.
+   ════════════════════════════════════════════════════════════════ */
+
+header { background: var(--bg); border-bottom: 1px solid var(--line); }
+.tabs   { background: var(--bg); }
+.tab-btn { font-family: var(--fm); }
+.tab-badge { background: var(--acc-s); color: var(--acc); font-family: var(--fm); }
+
+.secao { background: transparent; }
+.secao-titulo { font-family: var(--fm); }
+
+.status-card {
+  background: var(--card); border: 1px solid var(--line); box-shadow: none;
+}
+.status-modo { font-family: var(--fm); }
+.status-disp {
+  background: var(--bg2); border: 1px solid var(--line2); font-family: var(--fm);
+}
+.status-disp.livre {
+  color: var(--ok); border-color: rgba(78,155,92,.35); background: rgba(78,155,92,.1);
+}
+.status-disp.livre .status-disp-dot { background: var(--ok); box-shadow: 0 0 5px var(--ok); }
+.status-disp.ocupado {
+  color: var(--urg); border-color: rgba(209,69,69,.35); background: var(--urg-s);
+}
+.status-disp.ocupado .status-disp-dot { background: var(--urg); box-shadow: 0 0 5px var(--urg); }
+
+.metrica { background: var(--card); border: 1px solid var(--line2); }
+.metrica-val { font-family: var(--fm); }
+
+.btn {
+  background: var(--card); border: 1px solid var(--line2); font-family: var(--fm);
+}
+.btn:hover, .btn:active { border-color: var(--acc); color: var(--acc); background: var(--acc-s); }
+.btn.emergencia { border-color: rgba(209,69,69,.4); color: var(--urg); background: var(--urg-s); }
+.btn.emergencia:hover, .btn.emergencia:active { border-color: var(--urg); background: rgba(209,69,69,.16); }
+
+.btn-modo { background: var(--card); border: 1px solid var(--line2); font-family: var(--fm); }
+.btn-modo:hover, .btn-modo:active { border-color: var(--acc); color: var(--acc); background: var(--acc-s); }
+.btn-modo.ativo { border-color: var(--acc); color: var(--acc); background: var(--acc-s); }
+
+.pedido-card {
+  border: 1px solid var(--line2); background: var(--card); box-shadow: none;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+}
+.pedido-card.novo { box-shadow: 0 0 0 1px var(--acc); }
+.pedido-card.em-entrega { border-color: var(--acc); }
+.pedido-header { background: var(--bg2); border-bottom: 1px solid var(--line); }
+.pedido-id { background: var(--bg2); border: 1px solid var(--line2); font-family: var(--fm); }
+.pedido-mesa { font-family: var(--fm); }
+.pedido-badge-novo { background: var(--acc-s); border: 1px solid rgba(var(--mc, var(--acc-rgb)), .35); font-family: var(--fm); }
+.pedido-item-qtd { background: var(--acc-s); border: 1px solid rgba(var(--mc, var(--acc-rgb)), .3); font-family: var(--fm); }
+.pedido-itens-texto, .pedido-item-linha { font-family: var(--fm); }
+
+.btn-enviar { background: var(--card); border: 1px solid var(--line2); font-family: var(--fm); }
+.btn-enviar:hover, .btn-enviar:active { border-color: var(--acc); color: var(--acc); background: var(--acc-s); }
+.btn-enviar.enviado {
+  border-color: rgba(78,155,92,.5); color: var(--ok); background: rgba(78,155,92,.1);
+}
+.btn-excluir:hover, .btn-excluir:active { color: var(--urg); background: var(--urg-s); }
+
+.log-area { background: var(--bg2); border: 1px solid var(--line2); }
+.log-linha, .log-hora { font-family: var(--fm); }
+.log-linha.ok    .log-msg { color: var(--ok); }
+.log-linha.aviso .log-msg { color: var(--acc); }
+.log-linha.erro  .log-msg { color: var(--urg); }
+
+.toast { background: var(--card); border: 1px solid var(--line2); box-shadow: 0 8px 24px rgba(0,0,0,.5); font-family: var(--fm); }
+.toast.ok    { color: var(--ok); }
+.toast.aviso { color: var(--acc); }
+.toast.erro  { color: var(--urg); }
+
+/* cantos chanfrados/retos — mesma linguagem do cardápio fábrica */
+.status-card, .metrica, .btn, .btn-modo, .pedido-id,
+.pedido-badge-novo, .pedido-item-qtd, .btn-enviar, .log-area, .toast,
+.status-disp, .ws-badge, .tab-badge {
+  border-radius: var(--raio);
+}
+
+/* faixa hazard decorativa no topo da coluna de status — assinatura
+   industrial, injetada via JS logo abaixo do header (ver
+   inserirHazardCozinha() em cozinha.js) */
+.hazard-cozinha {
+  height: 6px;
+  background: repeating-linear-gradient(135deg, var(--acc) 0 12px, #0A0A0A 12px 24px);
+  flex-shrink: 0;
+}

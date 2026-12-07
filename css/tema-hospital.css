@@ -1,0 +1,79 @@
+/* ════════════════════════════════════════════════════════════════
+   TEMA-HOSPITAL.CSS — ServeBot
+   Preenche o contrato de variáveis de base.css com a identidade
+   visual do sistema Hospital: azul clínico claro, minimalista,
+   linhas finas, cantos quase retos. Assinatura: "pulso vital"
+   (indicador de status com anel pulsante, em vez de LED piscante).
+
+   Valores herdados dos protótipos validados: catalogo-hospital-v2,
+   central-enfermagem, index-controle-hospital (acento clareado).
+   ════════════════════════════════════════════════════════════════ */
+
+:root{
+  /* superfícies */
+  --bg:     #FBFCFC;
+  --card:   #FFFFFF;
+
+  /* texto */
+  --ink:    #16232B;
+  --ink2:   #6B818C;
+  --ink3:   #A3B2B9;
+
+  /* bordas */
+  --line:   rgba(22,35,43,.08);
+  --line2:  rgba(22,35,43,.14);
+
+  /* acento (azul clínico) */
+  --acc:    #5FA3B5;
+  --acc-br: #7FBAC9;
+  --acc-d:  #3E8398;
+  --acc-s:  rgba(95,163,181,.08);
+  --acc-rgb: 95,163,181;
+
+  /* estados semânticos */
+  --urg:    #B5602E;
+  --urg-s:  rgba(181,96,46,.08);
+  --ok:     #4A8F5C;
+  --ok-rgb: 74,143,92;
+
+  /* superfícies escuras (usadas em heróis/headers escuros) */
+  --deep:   #16232B;
+  --deep2:  #0E171D;
+
+  /* tipografia — sem serifa em tudo, incluindo títulos (diferente
+     do restaurante), reforçando a sensação clínica/direta */
+  --f:  -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --fs: -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --fm: 'SF Mono','JetBrains Mono',ui-monospace,monospace;
+
+  --ease: cubic-bezier(.4,0,.2,1);
+  --raio: 3px;
+}
+
+/* ── ornamento de assinatura do hospital: pulso vital ──────────────
+   Substitui o .orn (losango dourado) do restaurante. Um indicador
+   de status calmo — escala + anel se expandindo — evocando um
+   monitor de sinais vitais sem ser literal. Usar em badges de
+   conexão, chips de destino selecionado, e como acento decorativo
+   em heróis. */
+@keyframes vitalPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(.85)}}
+@keyframes vitalRing{0%{transform:scale(.7);opacity:.6}100%{transform:scale(2.1);opacity:0}}
+
+.vital{
+  position:relative;width:6px;height:6px;border-radius:50%;
+  background:var(--acc);flex-shrink:0;
+  animation:vitalPulse 2.6s ease-in-out infinite;
+}
+.vital::after{
+  content:'';position:absolute;inset:-4px;border-radius:50%;
+  border:1px solid var(--acc);
+  animation:vitalRing 2.6s ease-out infinite;
+}
+.vital.on-dark{background:#6FB8C9}
+.vital.on-dark::after{border-color:#6FB8C9}
+
+/* traço de ECG decorativo — reaproveitar como marca d'água discreta
+   (ver catalogo-hospital-v2 .sec-ekg para exemplo de uso: tamanho
+   pequeno ~88x28px, opacidade ~55%, nunca como elemento grande) */
+@keyframes ekgDraw{to{stroke-dashoffset:0}}
+@keyframes ekgDot{to{opacity:1}}

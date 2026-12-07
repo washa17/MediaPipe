@@ -1,1 +1,73 @@
+/* ════════════════════════════════════════════════════════════════
+   BASE.CSS — ServeBot
+   Reset global + CONTRATO de variáveis que todo tema precisa
+   preencher. Este arquivo NÃO define cores — só estrutura, reset
+   e animações/keyframes compartilhadas entre todas as telas e
+   todos os sistemas (restaurante/hospital/fábrica).
 
+   Cada tema (ex: tema-restaurante.css) declara os valores reais
+   das variáveis abaixo dentro de :root. Isso garante que o mesmo
+   HTML/CSS de tela funcione em qualquer sistema, só trocando o
+   arquivo de tema carregado.
+
+   CONTRATO DE VARIÁVEIS (todo tema DEVE definir):
+     --bg          fundo principal da página
+     --card        fundo de cards/superfícies elevadas
+     --ink         texto principal
+     --ink2        texto secundário
+     --ink3        texto terciário / desabilitado
+     --line        borda sutil (separadores)
+     --line2       borda mais visível (inputs, cards ativos)
+     --acc         cor de acento/ação principal
+     --acc-br      variante clara do acento (hover, brilho)
+     --acc-d       variante escura do acento (texto sobre --acc-s)
+     --acc-s       acento em baixa opacidade (fundo de destaque)
+     --acc-rgb     acento em tripla RGB "R,G,B" (para uso em rgba(var(--acc-rgb),X))
+     --urg         cor de urgência/alerta (usada em tags "urgente"/"crítico")
+     --urg-s       urgência em baixa opacidade
+     --ok          cor de sucesso/online
+     --f           fonte principal do corpo de texto
+     --fs          fonte de destaque (títulos) — pode repetir --f
+     --fm          fonte monoespaçada (dados técnicos, ids, códigos)
+     --ease        curva de easing padrão das transições
+   ════════════════════════════════════════════════════════════════ */
+
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  font-family:var(--f);
+  background:var(--bg);
+  color:var(--ink);
+  -webkit-font-smoothing:antialiased;
+}
+button{font-family:inherit;border:none;background:none;cursor:pointer;color:inherit}
+a{color:inherit;text-decoration:none}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--line2)}
+
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.001ms !important;transition-duration:.001ms !important}
+}
+
+/* ── keyframes compartilhados por várias telas ── */
+@keyframes riseIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes cardIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes chipIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@keyframes modalIn{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes drawLine{to{stroke-dashoffset:0}}
+@keyframes popIn{from{opacity:0;transform:scale(.5)}to{opacity:1;transform:scale(1)}}
+@keyframes pisca{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes pulseDot{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* NOTA: a troca de tela (.telas/.tela) NÃO fica aqui em base.css.
+   Cada tela implementa seu próprio sistema de show/hide no CSS
+   específico dela (ex: cardapio.css usa opacity+.vis; cozinha.css
+   usa display+.ativa) porque a lógica de cada uma foi escrita de
+   forma diferente no JS original. Definir uma regra genérica aqui
+   causava conflito silencioso: as duas regras se empilhavam em vez
+   de uma substituir a outra, deixando telas com opacity:0 travado
+   mesmo depois de ganhar display:flex. Ver cardapio.css e
+   cozinha.css para as respectivas implementações. */
