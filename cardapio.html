@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>ServeBot — Cardápio</title>
+<script src="js/paho-mqtt.js"></script>
+<script src="js/config-broker.js"></script>
+<script src="js/sistemas-config.js"></script>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/cardapio-restaurante.css" id="linkTema">
+</head>
+<body>
+<!-- ════════════════════════════════════════════════════════════════
+     ESTRUTURA HTML — ServeBot Cardápio (cardapio.html)
+
+     MAPA RÁPIDO (nesta ordem no arquivo):
+       1. Toasts                       → notificações flutuantes
+       2. Overlay detalhe do item      → liquid glass, ao clicar num item do menu
+       3. Gaveta do carrinho (drawer)  → lateral, lista itens + enviar pedido
+       4. Overlay de sucesso           → aparece após enviar pedido
+       5. Header                       → logo, passo atual, status conexão, chip mesa
+       6. Telas (T1 / T2 / T3)         → mesa → cardápio → acompanhamento
+       7. Modal confirmar cancelamento → ao tocar em "cancelar" num pedido
+       8. Modal detalhe do pedido      → ao tocar num card de pedido em T3
+     ════════════════════════════════════════════════════════════════ -->
+
+<!-- ═══ 1. TOASTS ═══ -->
+<div class="toasts" id="tw"></div>
+
+<!-- ═══ 2. OVERLAY DETALHE DO ITEM (liquid glass) ═══ -->
+<div class="glassOv" id="bkV">
+  <div class="glassBgPhoto" id="glassBgPhoto"></div>
+  <div class="glassCard">
+    <button class="glassClose" id="vClose">✕</button>
+    <div class="glass-top">
+      <div class="glass-thumb" id="glassBg"><svg id="glassIc" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5"></svg></div>
+      <div class="glassPanel">
+        <div class="glass-nome" id="vNome"></div>
+        <div class="glass-desc" id="vDesc"></div>
+        <div class="glass-preco" id="vPreco"></div>
+      </div>
+    </div>
+    <div class="glass-hint" id="vHint">escolha a variedade e quantidade</div>
+    <div class="glass-itens" id="vItens"></div>
+    <button class="glass-btn" id="vOk">✓ &nbsp;adicionar ao pedido</button>
+  </div>
+</div>
+
+<!-- ═══ 3. GAVETA DO CARRINHO (drawer) ═══ -->
+<div class="drawerOv" id="drawerOv"></div>
+<aside class="drawer" id="drawer">
+  <div class="drawer-head">
+    <div class="drawer-head-l">
+      <span class="drawer-bag">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 8h12l-1 12.5a1.5 1.5 0 0 1-1.5 1.5h-7a1.5 1.5 0 0 1-1.5-1.5L6 8z"/>
+          <path d="M9 8V6a3 3 0 0 1 6 0v2"/>
+        </svg>
+      </span>
+      <span>seu pedido</span>
+    </div>
+    <button class="drawer-close" id="drawerClose">✕</button>
+  </div>
+  <div class="drawer-mesa" id="drawerMesa"></div>
+  <div class="drawer-lista" id="drawerLista"></div>
+  <div class="drawer-empty" id="drawerEmpty">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" style="width:34px;height:34px;margin-bottom:10px;opacity:.5">
+      <path d="M6 8h12l-1 12.5a1.5 1.5 0 0 1-1.5 1.5h-7a1.5 1.5 0 0 1-1.5-1.5L6 8z"/>
+      <path d="M9 8V6a3 3 0 0 1 6 0v2"/>
+    </svg>
+    seu carrinho está vazio
+  </div>
+  <div class="drawer-foot">
+    <div class="drawer-total-row" id="drawerTotalRow"><span>total</span><span id="drawerTotal">R$ 0,00</span></div>
+    <button class="drawer-btn" id="drawerEnviar" disabled>enviar pedido →</button>
+  </div>
+</aside>
+
+<!-- ═══ 4. OVERLAY DE SUCESSO (após enviar pedido) ═══ -->
+<div class="ovs" id="ovS"><div class="suc"><span class="suc-em">✅</span><div class="suc-t">pedido enviado!</div><div class="suc-s">acompanhe o status a seguir</div></div></div>
+
+<!-- ═══ 5. HEADER ═══ -->
+<header>
+  <div class="logo">Serve<b>Bot</b></div>
+  <div class="step-label" id="stepLabel">01 <b>· MESA</b></div>
+  <div class="header-right">
+    <div id="connBadge">mqtt: --</div>
+    <div class="chip" id="chip">—</div>
+  </div>
+</header>
+
+<!-- ═══ 6. TELAS (T1 · MESA → T2 · CARDÁPIO → T3 · ACOMPANHAMENTO) ═══ -->
+<div class="telas">
+
+  <!-- ─ T1 · escolha da mesa (hero escuro + onda + botões de mesa) ─ -->
+  <div class="tela vis" id="t1">
+    <div class="hero1">
+      <div class="t1-eyebrow">ServeBot</div>
+      <div class="t1titulo" id="t1t">Bem-vindo!</div>
+      <div class="t1sub" id="t1subTxt">Sabor de verdade, entregue por um robô simpático até a sua mesa.</div>
+    </div>
+    <svg class="wave1" id="wave1" viewBox="0 0 500 40" preserveAspectRatio="none"><path d="M0,18 C125,40 375,0 500,20 L500,40 L0,40 Z" fill="#FAF5EC"/></svg>
+    <div class="t1body">
+      <div class="why" id="whyWrap"></div>
+      <div class="mesas" id="mesasWrap"></div>
+      <button class="btn-av" id="btnAv" disabled>ver cardápio →</button>
+    </div>
+  </div>
+
+  <!-- ─ T2 · cardápio (categorias em círculo + grade de itens) ─ -->
+  <div class="tela" id="t2">
+    <div class="t2top">
+      <button class="btn-v" id="btnV">← mesa</button>
+      <div class="t2lbl">Cardápio</div>
+      <button class="hamb" id="hambBtn"><span></span><span></span><span></span><span class="hamb-badge" id="hambBadge">0</span></button>
+    </div>
+    <div class="cat-wrap"><div class="cat-circles" id="catCircles"></div></div>
+    <div class="sec-head">
+      <div class="sec-eyebrow" id="secEyebrow">nosso cardápio</div>
+      <div class="sec-title" id="secTitle">Bebidas</div>
+      <div class="orn"><svg width="110" height="12" viewBox="0 0 110 12"><line x1="0" y1="6" x2="41" y2="6"/><rect x="50" y="1" width="10" height="10"/><line class="r" x1="69" y1="6" x2="110" y2="6"/></svg></div>
+    </div>
+    <div class="grade" id="grade"></div>
+  </div>
+
+  <!-- ─ T3 · acompanhar pedidos (cards de status por pedido) ─ -->
+  <div class="tela" id="t3">
+    <div class="t3wrap">
+      <div class="t1titulo" style="font-size:22px" id="t3Titulo">Acompanhar pedidos</div>
+      <div class="ac-total-bar" id="acTotalBar">
+        <span class="ac-total-lb" id="acTotalLb">total da mesa</span>
+        <span class="ac-total-val" id="acTotalVal">R$ 0,00</span>
+      </div>
+      <div class="ac-list" id="acList"></div>
+      <button class="btn-av outline" id="acNovo">+ &nbsp;novo pedido</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ 7. MODAL · CONFIRMAR CANCELAMENTO DE PEDIDO ═══ -->
+<div class="ovc" id="bkConfirmCancel"><div class="sc">
+  <div class="sc-hnd"></div>
+  <div class="sc-tit">cancelar pedido</div>
+  <div class="sc-mesa">tem certeza que deseja cancelar o pedido <b id="confId">#000</b>? essa ação não pode ser desfeita.</div>
+  <div class="sc-btns">
+    <button class="sc-cancel" id="confVoltar">← voltar</button>
+    <button class="sc-ok" id="confOk">✕ &nbsp;confirmar</button>
+  </div>
+</div></div>
+
+<!-- ═══ 8. MODAL · DETALHE DO PEDIDO ═══ -->
+<div class="ovc" id="bkDetalhe"><div class="sc sc-det">
+  <div class="sc-hnd"></div>
+  <div class="det-head"><span class="det-id" id="detId">#000</span><span class="det-status" id="detStatus">—</span></div>
+  <div class="det-mesa" id="detMesa"></div>
+  <div class="det-lista" id="detLista"></div>
+  <div class="det-total-row" id="detTotalRow"><span class="det-total-lb">total</span><span class="det-total-val" id="detTotal">R$ 0,00</span></div>
+  <button class="det-close" id="detClose">fechar</button>
+</div></div>
+
+
+<script src="js/sistema-runtime.js"></script>
+<script src="js/cardapio.js"></script>
+</body>
+</html>

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ServeBot — Cozinha</title>
+<script src="js/paho-mqtt.js"></script>
+<script src="js/config-broker.js"></script>
+<script src="js/sistemas-config.js"></script>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/tema-restaurante.css" id="linkTema">
+<link rel="stylesheet" href="css/cozinha.css">
+<link rel="stylesheet" href="css/cozinha-restaurante.css" id="linkIdentidade">
+</head>
+<body>
+<!-- ════════════════════════════════════════════════════════════════
+     ESTRUTURA HTML — ServeBot Cozinha (cozinha.html)
+
+     MAPA RÁPIDO (nesta ordem no arquivo):
+       Toast wrap        → notificações flutuantes
+       Header            → logo, relógio, badge de conexão
+       Abas              → alterna entre tela "pedidos" e "controles"
+       Tela 1 · Pedidos  → status do robô + fila de pedidos + form de teste
+       Tela 2 · Controles→ comandos manuais + forçar modo + log de eventos
+     ════════════════════════════════════════════════════════════════ -->
+
+<!-- ═══ toast wrap ═══ -->
+<div class="toast-wrap" id="toastWrap"></div>
+
+<!-- ═══ header ═══ -->
+<header>
+  <div class="logo">Serve<span>Bot</span> &nbsp;·&nbsp; <span id="painelNome">Cozinha</span></div>
+  <div class="header-right">
+    <div id="relogio">--:--:--</div>
+    <div class="ws-badge" id="wsBadge">mqtt: --</div>
+  </div>
+</header>
+
+<!-- ═══ abas (pedidos ↔ controles) ═══ -->
+<div class="tabs">
+  <button class="tab-btn ativa" id="tab-pedidos" onclick="mudarTela('pedidos')">
+    ◈ pedidos
+    <span class="tab-badge" id="badgeFila">0</span>
+  </button>
+  <button class="tab-btn" id="tab-controles" onclick="mudarTela('controles')">
+    ⚙ controles
+  </button>
+</div>
+
+<!-- TELA 1 — PEDIDOS -->
+<div class="tela ativa" id="tela-pedidos">
+  <div class="layout-cols">
+
+    <!-- ─ coluna esquerda: status do robô + emergência ─ -->
+    <div class="col-esq">
+      <div class="secao">
+        <div class="secao-titulo">status do robô</div>
+        <div class="status-card">
+          <div class="status-card-txt">
+            <div class="status-modo" id="statusModo">dormindo</div>
+            <div class="status-sub"  id="statusSub">aguardando pedidos</div>
+          </div>
+          <div class="status-disp" id="statusDisp">
+            <span class="status-disp-dot"></span>
+            <span id="statusDispTxt">desconhecido</span>
+          </div>
+        </div>
+        <div class="metricas">
+          <div class="metrica"><div class="metrica-val" id="metMesa">—</div><div class="metrica-label" id="formMesaLabel">mesa destino</div></div>
+          <div class="metrica"><div class="metrica-val" id="metPedidos">0</div><div class="metrica-label">na fila</div></div>
+          <div class="metrica"><div class="metrica-val" id="metEntregues">0</div><div class="metrica-label">entregues</div></div>
+          <div class="metrica"><div class="metrica-val" id="metClientes">0</div><div class="metrica-label">conectados</div></div>
+        </div>
+        <div class="barra-wrap"><div class="barra-fill" id="barraFill"></div></div>
+      </div>
+      <div class="secao">
+        <div class="secao-titulo">emergência</div>
+        <div class="btn-grid">
+          <button class="btn full emergencia" onclick="confirmarParada()">
+            <span class="btn-icone">⬡</span>
+            parada de emergência
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─ coluna direita: fila de pedidos + form de teste ─ -->
+    <div class="col-dir">
+      <div class="secao secao-fila">
+        <div class="secao-titulo">
+          <span id="filaTitulo">fila de pedidos</span>
+          <span id="badgeFilaInline" style="font-size:7px;letter-spacing:1px;color:rgba(var(--acc-rgb),0.7);">0 pedidos</span>
+        </div>
+        <div id="filaContainer">
+          <div class="fila-vazia">nenhum pedido na fila</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- TELA 2 — CONTROLES -->
+<div class="tela" id="tela-controles">
+  <div class="layout-cols">
+
+    <!-- ─ coluna esquerda: comandos manuais + forçar modo ─ -->
+    <div class="col-esq">
+      <div class="secao">
+        <div class="secao-titulo">controles manuais</div>
+        <div class="btn-grid">
+          <button class="btn" onclick="chamarRobo()">
+            <span class="btn-icone">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="5" y="9" width="14" height="10" rx="2.5"/>
+                <path d="M9 9V7a3 3 0 0 1 6 0v2"/>
+                <circle cx="9.5" cy="14" r="1"/>
+                <circle cx="14.5" cy="14" r="1"/>
+                <path d="M12 3v2"/>
+              </svg>
+            </span>chamar robô
+          </button>
+          <button class="btn" onclick="enviarComando('parar')">
+            <span class="btn-icone">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="7" y="6" width="3.5" height="12" rx="1"/>
+                <rect x="13.5" y="6" width="3.5" height="12" rx="1"/>
+              </svg>
+            </span>pausar rota
+          </button>
+          <button class="btn full emergencia" onclick="confirmarParada()">
+            <span class="btn-icone">⬡</span>parada de emergência
+          </button>
+        </div>
+      </div>
+
+      <div class="secao">
+        <div class="secao-titulo">forçar modo · testes</div>
+        <div class="modo-grid">
+          <button class="btn-modo" onclick="forcarModo('navegando')">navegando</button>
+          <button class="btn-modo" onclick="forcarModo('aguardando')">aguardando</button>
+          <button class="btn-modo" onclick="forcarModo('feliz')">feliz</button>
+          <button class="btn-modo" onclick="forcarModo('retornando')">retornando</button>
+          <button class="btn-modo" onclick="forcarModo('surpreso')">surpreso</button>
+          <button class="btn-modo" onclick="forcarModo('obstaculo')">obstaculo</button>
+          <button class="btn-modo" onclick="forcarModo('erro')">erro</button>
+          <button class="btn-modo" onclick="forcarModo('dormindo')">dormindo</button>
+          <button class="btn-modo" onclick="forcarModo('interagindo')">interagindo</button>
+          <button class="btn-modo" onclick="forcarModo('limpeza')">limpeza</button>
+          <button class="btn-modo" onclick="forcarModo('triste')">triste</button>
+          <button class="btn-modo" onclick="forcarModo('comemorando')">comemorando</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─ coluna direita: log de eventos ─ -->
+    <div class="col-dir">
+      <div class="secao secao-flex">
+        <div class="secao-titulo">log de eventos</div>
+        <div class="log-area" id="logArea">
+          <div class="log-linha info">
+            <span class="log-hora">--:--:--</span>
+            <span class="log-msg">sistema iniciado</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+<script src="js/sistema-runtime.js"></script>
+<script src="js/cozinha.js"></script>
+</body>
+</html>

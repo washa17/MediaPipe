@@ -1,0 +1,3077 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ServeBot — Display</title>
+<script src="js/paho-mqtt.js"></script>
+<script src="js/config-broker.js"></script>
+
+<!-- ════════════════════════════════════════════════════════════════
+     ESTILOS (CSS) — embutido neste arquivo
+     ════════════════════════════════════════════════════════════════ -->
+<style>
+/* ════════════════════════════════════════════════════════════════
+   ServeBot — Display (display.css)
+   Estilos do rosto do robô e dos painéis de controle/cliente/staff.
+   Organizado nas mesmas seções que existiam no arquivo original;
+   os comentários já indicam a qual modo cada bloco pertence.
+   ════════════════════════════════════════════════════════════════ */
+
+
+/* Reset */
+* { margin: 0; padding: 0; box-sizing: border-box; scrollbar-width: none; }
+
+/* Layout */
+body {
+  background: #000;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: clamp(8px, 2vh, 16px);
+  font-family: 'Share Tech Mono', 'Courier New', monospace;
+  padding: 12px 18px 32px 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+body::-webkit-scrollbar { display: none; }
+
+/* Wrapper externo tem tamanho ajustado pelo JS.
+   Interno e sempre 350x350 e redimensionado via transform. */
+.robot-wrapper-scale { flex-shrink: 0; display: flex; justify-content: center; }
+.robot-wrapper { position: relative; width: 350px; height: 350px; flex-shrink: 0; transform-origin: top left; }
+
+/* Animacoes do corpo */
+.robot-wrapper.bounce  { animation: bounce 0.55s ease-in-out infinite; }
+.robot-wrapper.bob     { animation: bob 1.4s ease-in-out infinite; }
+.robot-wrapper.pop     { animation: pop 0.5s ease-out; }
+.robot-wrapper.wiggle  { animation: wiggle 0.70s ease-in-out infinite; }
+
+/* bounce — feliz */
+@keyframes bounce {
+  0%,100% { transform: translateY(0) scale(var(--rs,1)); }
+  35%     { transform: translateY(calc(-22px * var(--rs,1))) scaleX(calc(1.02 * var(--rs,1))) scaleY(var(--rs,1)); }
+  70%     { transform: translateY(calc(-16px * var(--rs,1))) scaleX(calc(1.01 * var(--rs,1))) scaleY(var(--rs,1)); }
+}
+/* bob — aguardando */
+@keyframes bob {
+  0%,100% { transform: translateY(0) scale(var(--rs,1)); }
+  50%     { transform: translateY(calc(5px * var(--rs,1))) scale(var(--rs,1)); }
+}
+/* pop — surpreso */
+@keyframes pop {
+  0%   { transform: scale(var(--rs,1)); }
+  30%  { transform: scale(calc(1.06 * var(--rs,1))) translateY(calc(-4px * var(--rs,1))); }
+  60%  { transform: scale(calc(0.98 * var(--rs,1))); }
+  100% { transform: scale(var(--rs,1)); }
+}
+/* wiggle — interagindo: agitado mas legivel, diferente do bounce */
+@keyframes wiggle {
+  0%,100% { transform: translateY(0) rotate(0deg) scale(var(--rs,1)); }
+  25%     { transform: translateY(calc(-8px * var(--rs,1))) rotate(-1.5deg) scale(var(--rs,1)); }
+  50%     { transform: translateY(calc(-12px * var(--rs,1))) rotate(1.5deg) scaleX(calc(1.02 * var(--rs,1))) scaleY(var(--rs,1)); }
+  75%     { transform: translateY(calc(-6px * var(--rs,1))) rotate(-1deg) scale(var(--rs,1)); }
+}
+
+/* 3 canvas empilhados: glowSoft blur 38px | glowHard blur 12px | sharp sem blur */
+canvas { position: absolute; top: 0; left: 0; width: 350px; height: 350px; }
+#glowSoftCanvas { filter: blur(38px); z-index: 1; }
+#glowHardCanvas { filter: blur(12px); z-index: 2; }
+#sharpCanvas    { z-index: 3; }
+
+/* Texto de status */
+.texto {
+  font-size: clamp(9px, 2.5vw, 12px);
+  letter-spacing: clamp(2px, 1vw, 4px);
+  text-transform: uppercase;
+  transition: color 1s ease, text-shadow 1s ease;
+  text-align: center;
+  width: 100%;
+  max-width: 380px;
+}
+.texto::before { content: '> '; opacity: 0.45; }
+.texto::after  { content: '_'; animation: blink .8s step-start infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* Botoes de modo (painel staff) */
+.controls { display: flex; gap: clamp(4px,1vw,6px); flex-wrap: wrap; justify-content: center; width: 100%; max-width: 380px; }
+.ctrl-btn {
+  background: transparent; border: 1px solid #484848; color: #888;
+  font-family: inherit; font-size: clamp(7px,1.8vw,9px); letter-spacing: 1px;
+  padding: clamp(4px,1vw,6px) clamp(7px,2vw,11px); cursor: pointer;
+  text-transform: uppercase; transition: border-color .9s ease, color .9s ease, box-shadow .9s ease;
+  border-radius: 2px;
+}
+
+/* Linha separadora */
+.sep {
+  width: 100%; max-width: 380px; height: 1px;
+  background: linear-gradient(to right, transparent, #1c1c1c, transparent);
+  opacity: 0; transition: opacity .5s ease;
+}
+
+/* Area de confirmacao do cliente (modo aguardando) */
+.client-area {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  width: 100%; max-width: 380px; overflow: hidden;
+  max-height: 0; opacity: 0; transition: max-height .5s ease, opacity .5s ease;
+}
+.client-area.visible { max-height: 140px; opacity: 1; }
+
+.client-label { font-size: clamp(7px,2vw,9px); letter-spacing: 2px; color: #777; text-transform: uppercase; text-align: center; }
+.client-btns  { display: flex; gap: 10px; width: 100%; justify-content: center; }
+
+.client-btn {
+  flex: 1; max-width: 180px; padding: clamp(12px,3vw,16px) clamp(8px,2vw,12px);
+  border-radius: 4px; font-family: inherit; font-size: clamp(9px,2.5vw,11px);
+  letter-spacing: 1px; text-transform: uppercase; cursor: pointer;
+  border: 1px solid; transition: all .3s ease; background: transparent;
+}
+.client-btn.confirm { border-color: #1e6a1e; color: #3aaa3a; }
+.client-btn.confirm:hover, .client-btn.confirm:active {
+  background: rgba(0,200,50,.10); border-color: #00c832; color: #00e83a;
+  box-shadow: 0 0 22px rgba(0,200,50,.35);
+}
+.client-btn.wrong { border-color: #6a1e1e; color: #aa3a3a; }
+.client-btn.wrong:hover, .client-btn.wrong:active {
+  background: rgba(220,50,50,.10); border-color: #dc3232; color: #ff4444;
+  box-shadow: 0 0 22px rgba(220,50,50,.35);
+}
+
+/* Area de interacao (modo interagindo) */
+.interact-area {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  width: 100%; max-width: 380px; overflow: hidden;
+  max-height: 0; opacity: 0; transition: max-height .5s ease, opacity .5s ease;
+}
+.interact-area.visible { max-height: 180px; opacity: 1; }
+
+/* Barra de timer — esgota em 60s */
+.interact-timer-bar  { width: 100%; height: 1px; background: #111; position: relative; overflow: hidden; }
+.interact-timer-fill { position: absolute; top: 0; left: 0; height: 100%; width: 100%; transform-origin: left; }
+
+.interact-label { font-size: clamp(7px,2vw,9px); letter-spacing: 2px; color: #777; text-transform: uppercase; text-align: center; }
+.interact-btns  { display: flex; gap: 10px; width: 100%; justify-content: center; }
+
+.interact-btn {
+  flex: 1; max-width: 180px; padding: clamp(12px,3vw,16px) clamp(8px,2vw,12px);
+  border-radius: 4px; font-family: inherit; font-size: clamp(9px,2.5vw,11px);
+  letter-spacing: 1px; text-transform: uppercase; cursor: pointer;
+  border: 1px solid; transition: all .3s ease; background: transparent;
+}
+.interact-btn.selfie { border-color: #1a3a6a; color: #3a7aaa; }
+.interact-btn.selfie:hover, .interact-btn.selfie:active {
+  background: rgba(50,130,220,.10); border-color: #3288dc; color: #50aaff;
+  box-shadow: 0 0 22px rgba(50,130,220,.35);
+}
+.interact-btn.tchau { border-color: #3a3a1e; color: #8a8a3a; }
+.interact-btn.tchau:hover, .interact-btn.tchau:active {
+  background: rgba(180,180,50,.08); border-color: #aaaa32; color: #cccc50;
+  box-shadow: 0 0 18px rgba(180,180,50,.25);
+}
+
+.interact-btn.jogar { border-color: #1a5a1a; color: #3aaa3a; }
+.interact-btn.jogar:hover, .interact-btn.jogar:active {
+  background: rgba(50,200,50,.10); border-color: #3acc3a; color: #50ee50;
+  box-shadow: 0 0 22px rgba(50,200,50,.35);
+}
+
+/* Overlay do pong — botao sair flutuante sobre o canvas */
+#pongSairBtn {
+  display: none;
+  position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+  background: transparent; border: 1px solid #444; color: #666;
+  font-family: inherit; font-size: 7px; letter-spacing: 2px;
+  padding: 4px 10px; cursor: pointer; border-radius: 2px; text-transform: uppercase;
+  z-index: 20; transition: border-color .2s, color .2s;
+}
+#pongSairBtn.visible { display: block; }
+#pongSairBtn:hover { border-color: #888; color: #aaa; }
+
+/* Area de selfie */
+.selfie-area {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  width: 100%; max-width: 380px; overflow: hidden;
+  max-height: 0; opacity: 0; transition: max-height .5s ease, opacity .5s ease;
+}
+.selfie-area.visible { max-height: 240px; opacity: 1; }
+
+.selfie-label { font-size: clamp(7px,2vw,9px); letter-spacing: 2px; color: #777; text-transform: uppercase; text-align: center; }
+.selfie-btns  { display: flex; gap: 8px; width: 100%; justify-content: center; }
+
+.selfie-btn {
+  flex: 1; max-width: 115px; padding: clamp(10px,2.5vw,14px) clamp(6px,1.5vw,10px);
+  border-radius: 4px; font-family: inherit; font-size: clamp(8px,2vw,10px);
+  letter-spacing: 1px; text-transform: uppercase; cursor: pointer;
+  border: 1px solid #2a2a2a; color: #666; transition: all .3s ease; background: transparent;
+}
+.selfie-btn:hover, .selfie-btn:active { border-color: #888; color: #ccc; box-shadow: 0 0 14px rgba(200,200,200,.15); }
+
+/* Contagem regressiva da selfie */
+.selfie-countdown {
+  font-size: clamp(32px, 11vw, 48px); letter-spacing: 4px; text-align: center;
+  min-height: 60px; display: flex; align-items: center; justify-content: center;
+  transition: color 1s ease;
+}
+
+/* Indicadores de canto — piscam no gesto de desbloqueio staff */
+.corner-ind {
+  position: absolute; width: 22px; height: 22px;
+  pointer-events: none; opacity: 0; transition: opacity .12s ease; z-index: 10;
+}
+.corner-ind.lit { opacity: 1; transition: none; }
+.corner-ind[data-c="0"] { top:10px;    left:10px;    border-top:2px solid; border-left:2px solid;    border-radius:3px 0 0 0; }
+.corner-ind[data-c="1"] { top:10px;    right:10px;   border-top:2px solid; border-right:2px solid;   border-radius:0 3px 0 0; }
+.corner-ind[data-c="2"] { bottom:10px; left:10px;    border-bottom:2px solid; border-left:2px solid;  border-radius:0 0 0 3px; }
+.corner-ind[data-c="3"] { bottom:10px; right:10px;   border-bottom:2px solid; border-right:2px solid; border-radius:0 0 3px 0; }
+
+/* Overlay do PIN staff */
+#staffOverlay {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,.97); z-index: 9999;
+  flex-direction: column; align-items: center; justify-content: center;
+  gap: 26px; font-family: inherit;
+}
+#staffOverlay.open { display: flex; }
+
+.staff-title { font-size: 9px; letter-spacing: 6px; text-transform: uppercase; color: #777; }
+.pin-timeout-bar  { width: 180px; height: 1px; background: #0d0d0d; position: relative; overflow: hidden; }
+.pin-timeout-fill { position: absolute; top: 0; left: 0; height: 100%; width: 100%; transition: width linear; transform-origin: left; }
+
+.staff-pin-display { display: flex; gap: 14px; }
+.pin-dot {
+  width: 14px; height: 14px; border-radius: 2px; border: 1px solid #1e1e1e; background: transparent;
+  transition: background .12s, border-color .12s, box-shadow .12s;
+}
+.pin-dot.filled { border-color: var(--pin-col,#0041FF); background: var(--pin-col,#0041FF); box-shadow: 0 0 8px var(--pin-col,#0041FF); }
+.pin-dot.error  { border-color: #cc1111 !important; background: #cc1111 !important; box-shadow: 0 0 8px #cc1111 !important; animation: pinShake .35s ease; }
+@keyframes pinShake {
+  0%,100%{ transform:translateX(0); }  20%{ transform:translateX(-5px); }
+  40%{ transform:translateX(5px); }    60%{ transform:translateX(-3px); }
+  80%{ transform:translateX(3px); }
+}
+
+.pin-keypad { display: grid; grid-template-columns: repeat(3,62px); grid-template-rows: repeat(4,50px); gap: 7px; }
+.pin-key {
+  background: transparent; border: 1px solid #3a3a3a; color: #777;
+  font-family: inherit; font-size: 15px; cursor: pointer; border-radius: 3px;
+  transition: border-color .12s, color .12s, box-shadow .12s, background .12s;
+}
+.pin-key:hover, .pin-key:active {
+  border-color: var(--pin-col,#0041FF); color: var(--pin-col,#0041FF);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--pin-col,#0041FF) 28%, transparent);
+  background: color-mix(in srgb, var(--pin-col,#0041FF) 5%, transparent);
+}
+.pin-key.del    { font-size: 10px; letter-spacing: 1.5px; }
+.pin-key.cancel { font-size: 9px; letter-spacing: 2px; color: #555; border-color: #333; }
+.pin-key.cancel:hover { border-color: #777; color: #999; box-shadow: none; background: transparent; }
+
+/* Painel staff */
+#staffPanel { display: none; flex-direction: column; align-items: center; gap: 10px; width: 100%; max-width: 380px; }
+#staffPanel.open { display: flex; }
+
+.staff-bar     { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 0 2px; }
+.staff-badge   { font-size: 7px; letter-spacing: 3px; text-transform: uppercase; color: #666; transition: color .9s; }
+.staff-lock-btn {
+  background: transparent; border: 1px solid #3a3a3a; color: #666;
+  font-family: inherit; font-size: 7px; letter-spacing: 2px;
+  padding: 3px 8px; cursor: pointer; border-radius: 2px; text-transform: uppercase;
+  transition: border-color .2s, color .2s;
+}
+.staff-lock-btn:hover { border-color: #666; color: #888; }
+
+.staff-sep           { width: 100%; height: 1px; background: linear-gradient(to right, transparent, #2a2a2a, transparent); }
+.staff-section-label { font-size: 7px; letter-spacing: 3px; text-transform: uppercase; color: #555; width: 100%; padding: 0 2px; }
+
+.staff-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
+.staff-action-btn {
+  background: transparent; border: 1px solid #333; color: #666;
+  font-family: inherit; font-size: clamp(7px,1.8vw,8px);
+  letter-spacing: 1px; padding: 10px 8px; cursor: pointer; border-radius: 3px;
+  text-transform: uppercase; text-align: left;
+  transition: border-color .2s, color .2s, box-shadow .2s, background .2s;
+  position: relative; overflow: hidden;
+}
+.staff-action-btn .btn-icon   { display: block; font-size: 11px; margin-bottom: 5px; opacity: .75; }
+.staff-action-btn .btn-label  { display: block; }
+.staff-action-btn .btn-status { display: block; font-size: 6px; letter-spacing: 2px; margin-top: 4px; opacity: .5; transition: opacity .3s, color .3s; }
+.staff-action-btn.sending {
+  border-color: var(--pin-col,#0041FF) !important; color: var(--pin-col,#0041FF) !important;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--pin-col,#0041FF) 22%, transparent);
+}
+.staff-action-btn.sending .btn-status { opacity: 1; color: var(--pin-col,#0041FF); }
+.staff-action-btn.future { opacity: .35; cursor: default; pointer-events: none; }
+.staff-action-btn.future .btn-status { opacity: 1; }
+
+/* Badge de status WebSocket */
+#wsBadge {
+  position: fixed; top: 8px; right: 10px;
+  font-family: inherit; font-size: 7px; letter-spacing: 2px; text-transform: uppercase;
+  color: #444; z-index: 100; transition: color .5s;
+}
+#wsBadge.conectado { color: rgba(0,200,80,.7); }
+#wsBadge.tentando  { color: rgba(255,150,0,.7); }
+#wsBadge.erro      { color: rgba(220,50,50,.7); }
+
+/* Fala: o que a pessoa disse e a resposta da Sara (vem do nó de voz por MQTT) */
+.fala {
+  width: 100%; max-width: min(94vw, 640px); text-align: center;
+  opacity: 0; max-height: 0; overflow: hidden;
+  transition: opacity .4s ease, max-height .4s ease;
+}
+.fala.vis { opacity: 1; max-height: 420px; }
+.fala-voce {
+  font-size: clamp(14px, 3.8vw, 22px); letter-spacing: 1px; text-transform: uppercase;
+  color: #8a8a8a; line-height: 1.4;
+}
+.fala-voce::before { content: 'voce: '; opacity: .6; }
+.fala-sara { margin-top: 10px; font-size: clamp(20px, 5.6vw, 34px); line-height: 1.3; color: #ddd; }
+.fala-voce:empty, .fala-sara:empty { display: none; }
+
+/* Titulo S.A.R.A. acima do robo */
+.sara-titulo {
+  font-family: 'Share Tech Mono', 'Courier New', monospace;
+  font-size: clamp(11px, 3vw, 14px);
+  letter-spacing: clamp(6px, 2vw, 10px);
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.14);
+  text-align: center;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  display: block;
+  transition: color 0.8s ease, text-shadow 0.8s ease, letter-spacing 0.8s ease, font-size 0.8s ease;
+  user-select: none;
+}
+</style>
+</head>
+<body>
+
+<!-- ════════════════════════════════════════════════════════════════
+     ESTRUTURA HTML
+     ════════════════════════════════════════════════════════════════ -->
+
+
+<div id="wsBadge">mqtt: --</div>
+
+<!-- Nome S.A.R.A. -->
+<div class="sara-titulo" id="saraTitulo">S.A.R.A.</div>
+
+<!-- Robo: 3 canvas empilhados + indicadores de canto para o gesto staff -->
+<div class="robot-wrapper-scale" id="scaleContainer">
+  <div class="robot-wrapper" id="wrapper">
+    <canvas id="glowSoftCanvas" width="350" height="350"></canvas>
+    <canvas id="glowHardCanvas" width="350" height="350"></canvas>
+    <canvas id="sharpCanvas"    width="350" height="350"></canvas>
+    <button id="pongSairBtn" onclick="sairPong()">sair</button>
+    <div class="corner-ind" data-c="0"></div>
+    <div class="corner-ind" data-c="1"></div>
+    <div class="corner-ind" data-c="2"></div>
+    <div class="corner-ind" data-c="3"></div>
+  </div>
+</div>
+
+<!-- Fala (texto reconhecido + resposta da Sara) -->
+<div class="fala" id="fala">
+  <div class="fala-voce" id="falaVoce"></div>
+  <div class="fala-sara" id="falaSara"></div>
+</div>
+
+<!-- Overlay de PIN staff -->
+<div id="staffOverlay">
+  <div class="staff-title">acesso restrito</div>
+  <div class="pin-timeout-bar"><div class="pin-timeout-fill" id="pinTimeoutFill"></div></div>
+  <div class="staff-pin-display">
+    <div class="pin-dot" id="pd0"></div><div class="pin-dot" id="pd1"></div>
+    <div class="pin-dot" id="pd2"></div><div class="pin-dot" id="pd3"></div>
+  </div>
+  <div class="pin-keypad">
+    <button class="pin-key" onclick="pinKey('1')">1</button>
+    <button class="pin-key" onclick="pinKey('2')">2</button>
+    <button class="pin-key" onclick="pinKey('3')">3</button>
+    <button class="pin-key" onclick="pinKey('4')">4</button>
+    <button class="pin-key" onclick="pinKey('5')">5</button>
+    <button class="pin-key" onclick="pinKey('6')">6</button>
+    <button class="pin-key" onclick="pinKey('7')">7</button>
+    <button class="pin-key" onclick="pinKey('8')">8</button>
+    <button class="pin-key" onclick="pinKey('9')">9</button>
+    <button class="pin-key cancel" onclick="closeStaffOverlay()">ESC</button>
+    <button class="pin-key" onclick="pinKey('0')">0</button>
+    <button class="pin-key del" onclick="pinDel()">DEL</button>
+  </div>
+</div>
+
+<div class="sep"></div>
+
+<!-- Botoes de confirmacao (modo aguardando) -->
+<div class="client-area">
+  <div class="client-label" id="clientLabel">Confirmacao do cliente</div>
+  <div class="client-btns">
+    <button class="client-btn confirm" id="btnClientConfirm" onclick="clientConfirm()">v Pedido recebido</button>
+    <button class="client-btn wrong"   onclick="clientWrong()">x Mesa errada</button>
+  </div>
+</div>
+
+<!-- Area de interacao (modo interagindo) -->
+<div class="interact-area" id="interactArea">
+  <div class="interact-timer-bar"><div class="interact-timer-fill" id="interactTimerFill"></div></div>
+  <div class="interact-label">o que voce quer fazer?</div>
+  <div class="interact-btns">
+    <button class="interact-btn selfie" onclick="iniciarSelfie()">selfie</button>
+    <button class="interact-btn jogar"  onclick="iniciarPong()">jogar</button>
+    <button class="interact-btn tchau"  onclick="clientTchau()">pode ir</button>
+  </div>
+</div>
+
+<!-- Area de selfie: escolha de pose + contagem regressiva -->
+<div class="selfie-area" id="selfieArea">
+  <div class="selfie-label" id="selfieLabel">escolha a pose</div>
+  <div class="selfie-btns" id="selfieBtns">
+    <button class="selfie-btn" onclick="escolherPose('feliz')">feliz</button>
+    <button class="selfie-btn" onclick="escolherPose('piscando')">piscando</button>
+    <button class="selfie-btn" onclick="escolherPose('sorrindo')">sorrindo</button>
+  </div>
+  <div class="selfie-countdown" id="selfieCountdown"></div>
+</div>
+
+<div class="texto" id="texto">navegando</div>
+
+<!-- Painel staff -->
+<div id="staffPanel">
+  <div class="staff-bar">
+    <div class="staff-badge" id="staffBadge">modo staff</div>
+    <button class="staff-lock-btn" onclick="lockStaff()">sair</button>
+  </div>
+  <div class="staff-sep"></div>
+  <div class="staff-section-label">acoes</div>
+  <div class="staff-actions">
+    <!-- Acoes futuras (desabilitadas) -->
+    <button class="staff-action-btn future"><span class="btn-icon">o</span><span class="btn-label">Chamar robo</span><span class="btn-status">em breve</span></button>
+    <button class="staff-action-btn future"><span class="btn-icon">||</span><span class="btn-label">Pausar rota</span><span class="btn-status">em breve</span></button>
+    <button class="staff-action-btn future"><span class="btn-icon">~</span><span class="btn-label">Reiniciar robo</span><span class="btn-status">em breve</span></button>
+    <button class="staff-action-btn future"><span class="btn-icon">*</span><span class="btn-label">Configuracoes</span><span class="btn-status">em breve</span></button>
+  </div>
+  <div class="staff-sep"></div>
+  <div class="staff-section-label">forcar modo (testes)</div>
+  <!-- O texto de cada botao e EXATAMENTE o que o ESP32 envia via WebSocket -->
+  <div class="controls" id="devControls">
+    <button class="ctrl-btn" id="btn-navegando"   onclick="setMode('navegando')">navegando</button>
+    <button class="ctrl-btn" id="btn-retornando"  onclick="setMode('retornando')">retornando</button>
+    <button class="ctrl-btn" id="btn-aguardando"  onclick="setMode('aguardando')">aguardando</button>
+    <button class="ctrl-btn" id="btn-surpreso"    onclick="setMode('surpreso')">surpreso</button>
+    <button class="ctrl-btn" id="btn-feliz"       onclick="setMode('feliz')">feliz</button>
+    <button class="ctrl-btn" id="btn-obstaculo"   onclick="setMode('obstaculo')">obstaculo</button>
+    <button class="ctrl-btn" id="btn-erro"        onclick="setMode('erro')">erro</button>
+    <button class="ctrl-btn" id="btn-dormindo"    onclick="setMode('dormindo')">dormindo</button>
+    <button class="ctrl-btn" id="btn-interagindo"  onclick="setMode('interagindo')">interagindo</button>
+    <button class="ctrl-btn" id="btn-comemorando" onclick="setMode('comemorando')">comemorando</button>
+    <button class="ctrl-btn" id="btn-triste"      onclick="setMode('triste')">triste</button>
+    <button class="ctrl-btn" id="btn-limpeza"     onclick="setMode('limpeza')">limpeza</button>
+    <button class="ctrl-btn" id="btn-fala"        onclick="testarFala()">fala (teste)</button>
+  </div>
+</div>
+
+
+
+<!-- ════════════════════════════════════════════════════════════════
+     JAVASCRIPT — sem WebSocket, sem BroadcastChannel.
+     BLOCO 2 é só o espaço reservado para você colocar o MQTT.
+     ════════════════════════════════════════════════════════════════ -->
+<script>
+/* ════════════════════════════════════════════════════════════════
+   ServeBot — Display (display.js)
+   Lógica do rosto do robô: modos, animações, botões e (futuramente)
+   a comunicação MQTT.
+
+   ESTRUTURA DO ARQUIVO (blocos, na ordem em que aparecem):
+     MAPA DE MODOS   → índice de navegação (não executa nada)
+     BLOCO 1  CONFIGURACOES        → cores/velocidade de cada modo
+     BLOCO 2  MQTT                 → vazio de propósito, só o espaço
+     BLOCO 3  BOTOES DO CLIENTE    → confirmar pedido, mesa errada, tchau
+     BLOCO 4  PAINEL STAFF         → ações administrativas
+     BLOCO 5  SISTEMA DE PIN STAFF → gesto dos 4 cantos + teclado PIN
+     BLOCO 6  EVENTOS DE TOQUE     → touch/mouse/teclado
+     BLOCO 7  CONTROLE DE MODO     → setMode() = coração do arquivo
+     BLOCO 7b PONG                 → minigame
+     BLOCO 8  ESCALONAMENTO        → responsividade da tela
+     BLOCO 9  MOTOR DE RENDERIZACAO→ desenho dos olhos/borda em canvas
+
+   MQTT implementado no BLOCO 2, via broker público HiveMQ (mesmo
+   broker e mesmo padrão usado em cozinha.html). O display assina
+   robo/display/comando/modo e cozinha/display/comando/modo (novo
+   tópico — cozinha manda o display mudar de estado diretamente) e
+   publica em display/robo/comando/botao (BLOCO 3).
+   ════════════════════════════════════════════════════════════════ */
+
+
+// ╔═════════════════════════════════════════════════════════════╗
+// ║  MAPA DE MODOS — ONDE MEXER EM CADA UM                      ║
+// ║  Guia rápido de onde vive o código de cada modo.            ║
+// ║  (Isto é só um índice de navegação, não roda nada.)         ║
+// ╚═════════════════════════════════════════════════════════════╝
+//
+//  MODO          | ENTRA PELO...                | LÓGICA AO ENTRAR (switch)   | ANIMAÇÃO DOS OLHOS
+//  --------------+-------------------------------+------------------------------+----------------------
+//  dormindo      | setMode('dormindo')          | setMode() -> case dormindo   | render() / olho "sono"
+//  navegando     | setMode('navegando')         | setMode() -> case navegando  | olhoNavegando()
+//  retornando    | setMode('retornando')        | setMode() -> case retornando | olhoRetornando()
+//  aguardando    | setMode('aguardando')        | setMode() -> case aguardando | olhoAguardando()
+//  surpreso      | setMode('surpreso')          | setMode() -> case surpreso   | olhoSurpreso()
+//  feliz         | clientConfirm() -> setMode() | setMode() -> case feliz      | olhoFeliz()
+//  obstaculo     | setMode('obstaculo')         | setMode() -> case obstaculo  | olhoObstaculo()
+//  erro          | clientWrong() -> setMode()   | setMode() -> case erro       | olhoErro()
+//  interagindo   | (depois do feliz) setMode()  | setMode() -> case interagindo| olhoInteragindo()
+//  selfie        | escolherPose() / botão staff | setMode() -> case selfie     | (poses fixas, ver entrarPoseSelfie)
+//  comemorando   | pongPonto('robo')            | setMode() -> case comemorando| olhoComemorando()
+//  triste        | pongPonto('jogador')         | setMode() -> case triste     | olhoTriste()
+//  pong          | iniciarPong()                | (não passa por setMode)      | desenharPong()
+//  limpeza       | setMode('limpeza')           | setMode() -> case limpeza    | olhoLimpeza() + bolhas/poeira
+//
+//  BOTÕES QUE O CLIENTE/STAFF APERTA E O QUE ELES CHAMAM:
+//  ------------------------------------------------------------------
+//  "Pedido recebido" (modo aguardando) ......... clientConfirm()
+//  "Mesa errada"     (modo aguardando) ......... clientWrong()
+//  "pode ir"         (modo interagindo) ........ clientTchau()
+//  "selfie"          (modo interagindo) ........ iniciarSelfie() -> escolherPose()
+//  "jogar"           (modo interagindo) ........ iniciarPong()
+//  "sair"            (durante o pong) .......... sairPong()
+//  Botões do painel staff (força modo p/ teste) . setMode(<nome>)
+//
+//  Cada uma dessas funções já existe isolada mais abaixo — é nelas
+//  que futuramente entra o publish/subscribe do MQTT.
+//
+// ╔═════════════════════════════════════════════════════════════╗
+// ║  BLOCO 1 — CONFIGURACOES                                    ║
+// ║  Tudo que voce pode querer alterar esta aqui.               ║
+// ╚═════════════════════════════════════════════════════════════╝
+
+// PIN do painel staff
+const STAFF_PIN      = '1234';
+const PIN_TIMEOUT_MS = 8000;
+const CORNER_ZONE    = 100; // px no espaco interno 350x350
+
+// Modos — cor RGB e velocidade de animacao dos olhos
+//  O ESP32 envia: { "tipo": "modo", "estado": "<nome>" }
+//  Nomes do ESP32: navegando | retornando | aguardando | surpreso
+//                  feliz | obstaculo | erro | dormindo
+//
+//  interagindo e selfie sao ativados internamente pelo display,
+//  nao precisam ser enviados pelo ESP32.
+const MODOS = {
+  navegando:   { cor: [  0,   6, 255], speed: 1.00 }, // azul eletrico
+  retornando:  { cor: [255, 123,   0], speed: 0.70 }, // laranja cansado
+  aguardando:  { cor: [160,  20, 255], speed: 0.80 }, // roxo vibrante
+  surpreso:    { cor: [ 80, 245, 255], speed: 0.65 }, // ciano brilhante
+  feliz:       { cor: [255, 200,   0], speed: 1.60 }, // dourado
+  obstaculo:   { cor: [220,  20,  20], speed: 1.20 }, // vermelho
+  erro:        { cor: [  3, 255,   0], speed: 0.90 }, // verde
+  dormindo:    { cor: [  0, 180, 210], speed: 0.22 }, // ciano apagado
+  interagindo:  { cor: [255,   0, 115], speed: 0.90 }, // rosa vibrante #ff0073
+  selfie:       { cor: [255,   0, 115], speed: 0.40 }, // rosa — igual interagindo
+  comemorando:  { cor: [255, 220,   0], speed: 1.80 }, // dourado brilhante — robo ganhou
+  triste:       { cor: [ 60,  80, 180], speed: 0.50 }, // azul acinzentado — jogador ganhou
+  pong:         { cor: [255, 140,   0], speed: 0.90 }, // herda laranja do interagindo
+  limpeza:      { cor: [120, 200, 255], speed: 0.60 }, // azul-sabao — modo limpeza (bolhas + poeira)
+};
+
+// Timers de fluxo de entrega
+const FELIZ_DURACAO_MS       = 5000;  // ms no modo feliz antes do interagindo
+const INTERAGINDO_TIMEOUT_MS = 60000; // ms ate o robo ir embora sozinho
+
+// Geometria dos olhos
+const OLHO_W = 43, OLHO_H = 96, OLHO_R = 9;
+const OLHO_ESQ_X = 114, OLHO_DIR_X = 236, OLHO_Y = 163;
+
+// Geometria da borda do rosto
+const BORDA_X=28, BORDA_Y=28, BORDA_W=294, BORDA_H=294, BORDA_R=40, BORDA_ESPESSURA=15;
+
+// ZZZs flutuantes (modo dormindo)
+const ZZZ_COR=[180,210,255], ZZZ_VELOCIDADE=22;
+const ZZZ_SLOTS=[
+  {xBase:228, phase:0.00, scale:0.75},
+  {xBase:256, phase:0.37, scale:1.00},
+  {xBase:284, phase:0.68, scale:1.28},
+];
+
+// Coracao flutuante (modos feliz e interagindo)
+const CORACAO_COR=[255,80,140], CORACAO_VELOCIDADE=20;
+
+// Gotas de suor (modo retornando)
+const GOTA_COR=[110,190,255], GOTA_VELOCIDADE=42;
+const GOTA_X1=308, GOTA_X2=328;
+
+// Easter egg — segurar toque por 3s no modo dormindo
+const EASTER_HOLD_MS=3000, EASTER_DURACAO=8400;
+
+// ── Estado das bordas animadas por modo ──────────────────────────
+// hash deterministico para ruido (cristal)
+function hBorda(n){let x=Math.sin(n)*43758.5453;return x-Math.floor(x);}
+
+// AGUARDANDO → Magnético: dois polos opostos correm pela borda
+let bordaMagT=0;
+
+// INTERAGINDO → Cristal: facetas com frequencias unicas
+const BORDA_NFACETAS=16;
+const bordaFacetas=Array.from({length:BORDA_NFACETAS},(_,i)=>({
+  centro:  i/BORDA_NFACETAS,
+  largura: 0.04+hBorda(i*7.1)*0.03,
+  fase:    hBorda(i*13.7)*Math.PI*2,
+  vel:     0.7+hBorda(i*19.3)*1.6,
+  base:    0.06+hBorda(i*29.1)*0.10,
+}));
+
+
+// ╔═════════════════════════════════════════════════════════════╗
+// ║  BLOCO 2 — MQTT (via broker público HiveMQ — mesmo padrão   ║
+// ║  usado em cozinha.html)                                     ║
+// ╚═════════════════════════════════════════════════════════════╝
+
+const wsBadge = document.getElementById('wsBadge');
+const TOPICO_BROKER = TOPICOS.SISTEMA_CONFIG_BROKER;
+// Nó de voz. O || mantém o display funcionando se o config-broker.js for uma versão antiga.
+const TOPICO_VOZ_TEXTO    = TOPICOS.VOZ_DISPLAY_TEXTO    || 'voz/display/info/texto';
+const TOPICO_VOZ_RESPOSTA = TOPICOS.VOZ_DISPLAY_RESPOSTA || 'voz/display/info/resposta';
+
+// ── Fala na tela ────────────────────────────────────────────────
+// O broker público aceita mensagem de qualquer pessoa, então o texto vai sempre
+// por textContent (nunca innerHTML) e é cortado em 200 caracteres.
+const falaEl     = document.getElementById('fala');
+const falaVoceEl = document.getElementById('falaVoce');
+const falaSaraEl = document.getElementById('falaSara');
+const FALA_VISIVEL_MS = 15000;
+let falaTimer = null;
+
+function mostrarFala(quem, texto) {
+  texto = String(texto == null ? '' : texto).trim().slice(0, 200);
+  if (!texto) return;
+  if (quem === 'voce') {            // frase nova: some a resposta anterior
+    falaVoceEl.textContent = texto;
+    falaSaraEl.textContent = '';
+  } else {
+    falaSaraEl.textContent = texto;
+  }
+  falaEl.classList.add('vis');
+  clearTimeout(falaTimer);
+  falaTimer = setTimeout(() => falaEl.classList.remove('vis'), FALA_VISIVEL_MS);
+}
+
+// Botão "fala (teste)" do painel staff: simula o que o ESP vai mandar.
+function testarFala() {
+  mostrarFala('voce', 'Quais cafés vocês têm?');
+  setTimeout(() => mostrarFala('sara', 'Temos espresso, café coado e cappuccino. Quer que eu indique o mais pedido?'), 600);
+}
+
+// Se js/config-broker.js não carregar (caminho errado / arquivo ausente),
+// sem isto o script inteiro quebra aqui e o display fica em branco.
+if (typeof criarClienteMqtt !== 'function') {
+  console.error('[MQTT] js/config-broker.js não carregou — usando HiveMQ como reserva');
+  window.BROKER_CONFIG = { reconectarMs: 2000 };
+  window.criarClienteMqtt = (pref) =>
+    new Paho.MQTT.Client('broker.hivemq.com', 8884, pref + '_' + Math.random().toString(16).slice(2));
+  window.opcoesConexao = (extra) => Object.assign({ useSSL: true, timeout: 5, keepAliveInterval: 30 }, extra);
+}
+
+const client = criarClienteMqtt('display');
+
+// ── Tópicos que o DISPLAY assina ───────────────────────────────
+// baseado na Tabela de Assinaturas do documento (linha "Display"),
+// mais o novo tópico cozinha/display/comando/modo (cozinha manda o
+// display mudar de estado diretamente, sem passar pelo ESP32).
+const TOPICOS_ASSINADOS = [
+  'robo/display/comando/modo',
+  'cozinha/display/comando/modo',
+  TOPICO_BROKER,
+  TOPICO_VOZ_TEXTO,
+  TOPICO_VOZ_RESPOSTA,
+];
+
+client.onConnectionLost = () => {
+  brokerMarcarOffline();
+  wsBadge.className = 'erro';
+  wsBadge.textContent = 'mqtt: offline · ' + brokerNomeAtual();
+  setTimeout(conectar, BROKER_CONFIG.reconectarMs);
+};
+
+client.onMessageArrived = (mensagem) => {
+  if (mensagem.destinationName === TOPICO_BROKER) {
+    try { brokerAplicarTrocaRecebida(JSON.parse(mensagem.payloadString).broker, mensagem.retained); } catch (e) {}
+    return;
+  }
+  let data;
+  try {
+    data = JSON.parse(mensagem.payloadString);
+  } catch (err) {
+    console.warn('payload MQTT inválido:', mensagem.payloadString);
+    return;
+  }
+
+  const topico = mensagem.destinationName;
+
+  // Nó de voz: {"texto":"..."}
+  if (topico === TOPICO_VOZ_TEXTO || topico === TOPICO_VOZ_RESPOSTA) {
+    mostrarFala(topico === TOPICO_VOZ_RESPOSTA ? 'sara' : 'voce', data.texto);
+    return;
+  }
+
+  // Ambos os tópicos assinados usam o mesmo payload: { modo: <nome> }
+  // (ver doc MQTT — robo/display/comando/modo e o novo
+  // cozinha/display/comando/modo). Nomes aceitos: dormindo | navegando |
+  // retornando | aguardando | surpreso | feliz | obstaculo | interagindo |
+  // comemorando | triste | selfie | erro | pong | limpeza.
+  if (topico === 'robo/display/comando/modo' || topico === 'cozinha/display/comando/modo') {
+    if (data.modo) setMode(data.modo);
+  }
+};
+
+function conectar() {
+  wsBadge.className = 'tentando';
+  wsBadge.textContent = 'mqtt: conectando · ' + brokerNomeAtual();
+  client.connect(opcoesConexao({
+    onSuccess: () => {
+      brokerMarcarOnline();
+      wsBadge.className = 'conectado';
+      wsBadge.textContent = 'mqtt: online · ' + brokerNomeAtual();
+      TOPICOS_ASSINADOS.forEach(t => client.subscribe(t));
+    },
+    onFailure: (err) => {
+      wsBadge.className = 'erro';
+      wsBadge.textContent = 'mqtt: falha · ' + brokerNomeAtual();
+      setTimeout(conectar, BROKER_CONFIG.reconectarMs);
+    },
+  }));
+}
+conectar();
+
+// ── Função de publicação — o display publica em display/robo/comando/*
+// (ver doc MQTT: tópicos "display/robo/comando/botao" e
+// "display/robo/comando/modo", origem Display → destino ESP32) ────
+function mqttPublicar(topico, payload) {
+  if (!client.isConnected()) {
+    console.warn('sem conexão MQTT — não publicado:', topico, payload);
+    return false;
+  }
+  client.send(topico, JSON.stringify(payload));
+  return true;
+}
+
+
+// ╔═════════════════════════════════════════════════════════════╗
+// ║  BLOCO 3 — BOTOES DO CLIENTE                                ║
+// ║  Acionados pelo cliente na mesa. Enviam ao ESP32.           ║
+// ║  Uma funcao por botao — é aqui que cada acao do cliente     ║
+// ║  dispara (ou vai disparar) algo para fora do display.       ║
+// ╚═════════════════════════════════════════════════════════════╝
+
+// Botão "v Pedido recebido" / "v Pratos recolhidos" (visível no modo 'aguardando')
+// Pedido confirmado: feliz (5s) -> interagindo
+// Payload varia conforme o robo veio do modo 'limpeza' (retirada de
+// pratos) ou de um modo normal de entrega (pedido) — ver 'retirada' na
+// documentacao MQTT (badge da fila da cozinha usa o mesmo termo).
+function clientConfirm() {
+  const veioDaLimpeza = (modoAtual==='aguardando' && btnClientConfirmEl.textContent.includes('recolhidos'));
+  mqttPublicar('display/robo/comando/botao', { botao: veioDaLimpeza ? 'retirada' : 'recebido' });
+  setMode('feliz');
+  setTimeout(() => { if (modoAtual==='feliz') setMode('interagindo'); }, FELIZ_DURACAO_MS);
+}
+
+// Botão "x Mesa errada" (visível no modo 'aguardando')
+// Mesa errada: robo continua procurando a mesa certa, entao volta a navegar
+function clientWrong() {
+  mqttPublicar('display/robo/comando/botao', { botao: 'mesa_errada' });
+  setMode('navegando');
+}
+
+// Botão "pode ir" (visível no modo 'interagindo')
+// Cliente dispensou o robo — vai para retornando
+function clientTchau() {
+  fecharInteragindo();
+  fecharSelfie();
+  mqttPublicar('display/robo/comando/botao', { botao: 'pode_ir' });
+  setMode('retornando');
+}
+
+
+// ╔═════════════════════════════════════════════════════════════╗
+// ║  BLOCO 4 — PAINEL STAFF                                     ║
+// ║  Acesso: tocar os 4 cantos do robo ao mesmo tempo.          ║
+// ║  Para adicionar uma acao:                                   ║
+// ║    1. Adicione botao no HTML: onclick="staffAcao('id',this)"║
+// ║    2. Adicione entrada em STAFF_ACOES                        ║
+// ║    3. No ESP32, trate: if (tipo == "id") { ... }            ║
+// ╚═════════════════════════════════════════════════════════════╝
+
+// ╔═════════════════════════════════════════════════════════════╗
+// ║  BLOCO 5 — SISTEMA DE PIN STAFF                             ║
+// ║  Gesto: tocar os 4 cantos simultaneamente -> digitar PIN.   ║
+// ╚═════════════════════════════════════════════════════════════╝
+
+const staffOverlay   = document.getElementById('staffOverlay');
+const staffPanel     = document.getElementById('staffPanel');
+const staffBadge     = document.getElementById('staffBadge');
+const pinTimeoutFill = document.getElementById('pinTimeoutFill');
+const cornerInds     = document.querySelectorAll('.corner-ind');
+
+let pinBuffer='', staffDesbloq=false;
+let pinTimeoutId=null, pinTimeoutStart=0, pinRafId=null;
+
+// Converte coordenadas de tela para o espaco interno 0-350 do canvas
+function toRoboXY(clientX, clientY) {
+  const rect=document.getElementById('sharpCanvas').getBoundingClientRect();
+  const scale=rect.width/350;
+  return { x:(clientX-rect.left)/scale, y:(clientY-rect.top)/scale };
+}
+
+// Retorna o indice do canto (0-3) ou -1
+function getCanto(x, y) {
+  const S=CORNER_ZONE;
+  if (x<=S     && y<=S)     return 0; // superior esquerdo
+  if (x>=350-S && y<=S)     return 1; // superior direito
+  if (x<=S     && y>=350-S) return 2; // inferior esquerdo
+  if (x>=350-S && y>=350-S) return 3; // inferior direito
+  return -1;
+}
+
+// Mantem a cor do PIN sincronizada com o modo atual do robo
+function syncCorPin() {
+  const hex='#'+rgbAtual.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+  staffOverlay.style.setProperty('--pin-col', hex);
+  staffPanel.style.setProperty('--pin-col', hex);
+  cornerInds.forEach(c=>c.style.borderColor=hex);
+  if (staffDesbloq) staffBadge.style.color=`rgba(${rgbAtual[0]},${rgbAtual[1]},${rgbAtual[2]},.45)`;
+}
+
+function animarBarraTimeout() {
+  const frac=Math.max(0,1-(Date.now()-pinTimeoutStart)/PIN_TIMEOUT_MS);
+  pinTimeoutFill.style.width=(frac*100)+'%';
+  pinTimeoutFill.style.background=`rgba(${rgbAtual[0]},${rgbAtual[1]},${rgbAtual[2]},.55)`;
+  if (frac>0 && staffOverlay.classList.contains('open'))
+    pinRafId=requestAnimationFrame(animarBarraTimeout);
+}
+
+function abrirOverlayStaff() {
+  if (staffDesbloq) return;
+  pinBuffer=''; renderDots('neutro'); syncCorPin();
+  staffOverlay.classList.add('open');
+  clearTimeout(pinTimeoutId);
+  pinTimeoutStart=Date.now();
+  pinTimeoutFill.style.transition='none'; pinTimeoutFill.style.width='100%';
+  pinRafId=requestAnimationFrame(animarBarraTimeout);
+  pinTimeoutId=setTimeout(fecharOverlayStaff, PIN_TIMEOUT_MS);
+}
+
+function fecharOverlayStaff() {
+  staffOverlay.classList.remove('open');
+  clearTimeout(pinTimeoutId); cancelAnimationFrame(pinRafId);
+  pinBuffer=''; pinTimeoutFill.style.width='0%';
+}
+
+function renderDots(estado) {
+  for (let i=0;i<4;i++) {
+    const d=document.getElementById('pd'+i);
+    d.classList.remove('filled','error');
+    if (estado==='erro') d.classList.add('error');
+    else if (i<pinBuffer.length) d.classList.add('filled');
+  }
+}
+
+function pinKey(digito) {
+  if (!staffOverlay.classList.contains('open')||pinBuffer.length>=4) return;
+  clearTimeout(pinTimeoutId); pinTimeoutStart=Date.now();
+  cancelAnimationFrame(pinRafId); pinRafId=requestAnimationFrame(animarBarraTimeout);
+  pinTimeoutId=setTimeout(fecharOverlayStaff, PIN_TIMEOUT_MS);
+  pinBuffer+=digito; renderDots('neutro');
+  if (pinBuffer.length===4) setTimeout(verificarPin,100);
+}
+
+function pinDel() {
+  if (!staffOverlay.classList.contains('open')) return;
+  pinBuffer=pinBuffer.slice(0,-1); renderDots('neutro');
+}
+
+function verificarPin() {
+  if (pinBuffer===STAFF_PIN) { fecharOverlayStaff(); desbloquearStaff(); }
+  else {
+    renderDots('erro');
+    clearTimeout(pinTimeoutId); cancelAnimationFrame(pinRafId);
+    setTimeout(fecharOverlayStaff, 700);
+  }
+}
+
+function closeStaffOverlay() { fecharOverlayStaff(); }
+function desbloquearStaff()  { staffDesbloq=true; staffPanel.classList.add('open'); syncCorPin(); }
+function lockStaff()         { staffDesbloq=false; staffPanel.classList.remove('open'); }
+
+function piscarCanto(idx) {
+  syncCorPin(); cornerInds[idx].classList.add('lit');
+  setTimeout(()=>cornerInds[idx].classList.remove('lit'), 300);
+}
+function piscarTodosCanto(cb) {
+  syncCorPin(); cornerInds.forEach(c=>c.classList.add('lit'));
+  setTimeout(()=>{ cornerInds.forEach(c=>c.classList.remove('lit')); if(cb) cb(); }, 260);
+}
+
+setInterval(() => { if (typeof rgbAtual !== 'undefined') syncCorPin(); }, 250);
+
+
+// ╔═════════════════════════════════════════════════════════════╗
+// ║  BLOCO 6 — EVENTOS DE TOQUE E MOUSE                         ║
+// ╚═════════════════════════════════════════════════════════════╝
+
+let cantosAtivos=new Set();
+
+function abaixoDaZona(clientY) {
+  return clientY>document.getElementById('texto').getBoundingClientRect().bottom;
+}
+
+document.addEventListener('touchstart', e => {
+  if (e.target.closest('.ctrl-btn,.client-btn,.interact-btn,.selfie-btn,.pin-key,.staff-lock-btn,.staff-action-btn')) return;
+
+  // Pong: so captura toque se jogo ativo E sem reacao (comemorando/triste nao captura)
+  if (pongAtivo && pongReacaoTipo===null && pongMetamorfozeMs>=PONG_METAMORFOSE_MS && e.touches.length>0) {
+    pongHandleTouch(e.touches[0].clientX);
+  }
+
+  for (const t of e.changedTouches) {
+    const {x,y}=toRoboXY(t.clientX,t.clientY);
+    const c=getCanto(x,y);
+    if (c!==-1) { cantosAtivos.add(c); piscarCanto(c); }
+  }
+  if (cantosAtivos.size>=4 && !staffDesbloq && !staffOverlay.classList.contains('open'))
+    piscarTodosCanto(()=>abrirOverlayStaff());
+
+  // Bloqueia scroll/interacao normal apenas fora do staff e fora do pong (em qualquer fase)
+  if (!staffDesbloq && !staffOverlay.classList.contains('open') && !pongAtivo && !abaixoDaZona(e.touches[0].clientY)) {
+    e.preventDefault(); iniciarHold(); handleInteraction(e.touches[0].clientX,e.touches[0].clientY);
+  }
+}, { passive: false });
+
+document.addEventListener('touchmove', e => {
+  // So bloqueia scroll no jogo ativo sem reacao
+  if (pongAtivo && pongReacaoTipo===null && pongMetamorfozeMs>=PONG_METAMORFOSE_MS && e.touches.length>0) {
+    e.preventDefault(); pongHandleTouch(e.touches[0].clientX);
+  }
+}, { passive: false });
+
+document.addEventListener('touchend', e => {
+  if (pongAtivo) pongToqueX=null;
+  for (const t of e.changedTouches) { const {x,y}=toRoboXY(t.clientX,t.clientY); const c=getCanto(x,y); if(c!==-1) cantosAtivos.delete(c); }
+  if (e.touches.length===0) cantosAtivos.clear();
+  encerrarHold();
+}, { passive: true });
+
+document.addEventListener('touchcancel', ()=>{ cantosAtivos.clear(); encerrarHold(); }, { passive: true });
+
+document.addEventListener('mousemove', e => {
+  if (pongAtivo) pongHandleTouch(e.clientX);
+});
+document.addEventListener('mousedown', e => {
+  if (e.target.closest('.ctrl-btn,.client-btn,.interact-btn,.selfie-btn,.pin-key,.staff-lock-btn')) return;
+  if (!abaixoDaZona(e.clientY)) iniciarHold();
+});
+document.addEventListener('mouseup', ()=>encerrarHold());
+document.addEventListener('click', e => {
+  if (e.target.closest('.ctrl-btn,.client-btn,.interact-btn,.selfie-btn,.pin-key,.staff-lock-btn')) return;
+  if (!staffOverlay.classList.contains('open') && !abaixoDaZona(e.clientY))
+    handleInteraction(e.clientX,e.clientY);
+});
+
+// Atalho de teclado: segurar S por 2s abre o overlay staff (notebook/PC)
+let staffKeyTimer=null;
+document.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (e.key.toLowerCase()==='s' && !staffDesbloq && !staffOverlay.classList.contains('open')) {
+    if (!staffKeyTimer) staffKeyTimer=setTimeout(()=>{ piscarTodosCanto(()=>abrirOverlayStaff()); }, 2000);
+  }
+});
+document.addEventListener('keyup', e => {
+  if (e.key.toLowerCase()==='s') { clearTimeout(staffKeyTimer); staffKeyTimer=null; }
+});
+
+
+// ╔═════════════════════════════════════════════════════════════╗
+// ║  BLOCO 7 — CONTROLE DE MODO                                 ║
+// ║  setMode() e chamado pela conexao MQTT e pelos botoes staff.║
+// ╚═════════════════════════════════════════════════════════════╝
+
+const clienteArea       = document.querySelector('.client-area');
+const clientLabelEl     = document.getElementById('clientLabel');
+const btnClientConfirmEl= document.getElementById('btnClientConfirm');
+const interactArea      = document.getElementById('interactArea');
+const interactTimerFill = document.getElementById('interactTimerFill');
+const selfieArea        = document.getElementById('selfieArea');
+const selfieLabel       = document.getElementById('selfieLabel');
+const selfieBtns        = document.getElementById('selfieBtns');
+const selfieCountdown   = document.getElementById('selfieCountdown');
+const sepEl             = document.querySelector('.sep');
+const textoEl           = document.getElementById('texto');
+const wrapper           = document.getElementById('wrapper');
+
+let modoAtual='navegando', activeBtn=null;
+
+// Estado interno do modo interagindo
+let interactTimerId=null, interactRafId=null, interactStart=0;
+
+// Estado interno do modo selfie
+let selfieTimerId=null, selfiePoseAtual=null;
+
+function setMode(m) {
+  if (!MODOS[m]) return;
+  const modoAnterior=modoAtual;
+  modoAtual=m; textoEl.textContent=m;
+
+  // Transicao suave de cor — nao reseta se for o mesmo modo
+  if (m!==modoAnterior) {
+    rgbDe=[...rgbAtual]; rgbPara=[...MODOS[m].cor]; corT=0;
+  }
+
+  // Botao ativo no painel staff
+  if (activeBtn) { activeBtn.classList.remove('active-btn'); activeBtn.style.borderColor=activeBtn.style.color=activeBtn.style.boxShadow=''; }
+  activeBtn=document.getElementById('btn-'+m)||null;
+  if (activeBtn) activeBtn.classList.add('active-btn');
+
+  // Animacao CSS do corpo — so altera se mudou pra evitar restart da animacao
+  const temBounce=wrapper.classList.contains('bounce');
+  const temBob=wrapper.classList.contains('bob');
+  const precisaBounce=m==='feliz';
+  const precisaBob=m==='aguardando';
+  if (!precisaBounce && !precisaBob) wrapper.classList.remove('bounce','bob');
+  else if (precisaBounce && !temBounce) { wrapper.classList.remove('bob','wiggle'); wrapper.classList.add('bounce'); }
+  else if (precisaBob   && !temBob)    { wrapper.classList.remove('bounce','wiggle'); wrapper.classList.add('bob'); }
+  if (m!=='feliz'&&m!=='aguardando') wrapper.classList.remove('wiggle');
+  if (m==='surpreso')    { wrapper.classList.remove('bounce','bob','wiggle'); wrapper.classList.add('pop'); setTimeout(()=>wrapper.classList.remove('pop'),500); }
+
+  // Estado geral: zera coracao e some com o pong se o novo modo nao usa
+  if (m!=='feliz') coracaoVisivel=0;
+  if (m!=='pong' && m!=='comemorando' && m!=='triste' && pongAtivo) {
+    pongAtivo=false; document.getElementById('pongSairBtn').classList.remove('visible');
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // AÇÃO ESPECÍFICA DE CADA MODO — ponto único por modo.
+  // Cada `case` roda só quando o robô ENTRA naquele modo.
+  // ─────────────────────────────────────────────────────────────
+  switch (m) {
+    case 'dormindo':
+      break;
+
+    case 'navegando':
+      break;
+
+    case 'retornando':
+      resetarGotas();
+      break;
+
+    case 'aguardando':
+      // Variacao de texto: se veio do modo limpeza, o robo esta
+      // recolhendo pratos, nao entregando um pedido — troca o label
+      // e o texto do botao de confirmacao (o resto do modo e igual).
+      if (modoAnterior==='limpeza') {
+        clientLabelEl.textContent='Confirmacao do cliente';
+        btnClientConfirmEl.textContent='v Pratos recolhidos';
+      } else {
+        clientLabelEl.textContent='Confirmacao do cliente';
+        btnClientConfirmEl.textContent='v Pedido recebido';
+      }
+      clienteArea.classList.add('visible');
+      break;
+
+    case 'surpreso':
+      break;
+
+    case 'feliz':
+      break;
+
+    case 'obstaculo':
+      break;
+
+    case 'erro':
+      break;
+
+    case 'interagindo':
+      abrirInteragindo();
+      break;
+
+    case 'selfie':
+      // Se ativado pelo botao staff (sem pose definida), mostra tela de escolha
+      if (!selfiePoseAtual) iniciarSelfie();
+      break;
+
+    case 'comemorando':
+      break;
+
+    case 'triste':
+      break;
+
+    case 'pong':
+      break;
+
+    case 'limpeza':
+      resetarLimpeza();
+      break;
+  }
+
+  // Modos que NAO caem no case acima devem fechar as areas que so
+  // fazem sentido dentro de 'aguardando' / 'interagindo' / 'selfie'.
+  if (m!=='aguardando')  clienteArea.classList.remove('visible');
+  if (m!=='interagindo') fecharInteragindo();
+  if (m!=='selfie')      fecharSelfie();
+
+  // Visibilidade da linha separadora (aguardando/interagindo)
+  sepEl.style.opacity=(m==='aguardando'||m==='interagindo')?'1':'0';
+
+  // Avisa a cozinha do modo atual. O display é a unica fonte desse
+  // status (o ESP32 nao publica mais em robo/cozinha/info/status) —
+  // entao isso roda sempre que o modo muda, nao importa a origem:
+  // comando MQTT do robo, botao do painel staff, ou interacao local
+  // do cliente (selfie, pong, confirmacao de pedido etc.), ja que
+  // todas elas passam por setMode(). So publica quando o modo de
+  // fato muda, pra nao floodar o broker a cada chamada.
+  if (m!==modoAnterior) publicarStatusCozinha(m);
+}
+
+// ── Publica o modo atual do display em robo/cozinha/info/status ──
+// (mesmo tópico que a cozinha ja assina — agora alimentado só pelo
+// display, direto do estado atual em tela, seja qual for a origem
+// da mudança de modo. A cozinha ja trata data.estado dentro do
+// handler de "status", ver processarMensagem() em cozinha.html).
+function publicarStatusCozinha(modo) {
+  mqttPublicar('robo/cozinha/info/status', { estado: modo });
+}
+
+// ── Modo interagindo ──────────────────────────────────────────
+// Timer de 60s: se o cliente nao interagir, o robo vai embora sozinho.
+
+function abrirInteragindo() {
+  interactArea.classList.add('visible');
+  interactStart=Date.now();
+  interactTimerFill.style.width='100%';
+  animarTimerInteragindo();
+  clearTimeout(interactTimerId);
+  interactTimerId=setTimeout(clientTchau, INTERAGINDO_TIMEOUT_MS);
+}
+
+function fecharInteragindo() {
+  interactArea.classList.remove('visible');
+  clearTimeout(interactTimerId); cancelAnimationFrame(interactRafId);
+}
+
+function animarTimerInteragindo() {
+  if (modoAtual!=='interagindo') return;
+  const frac=Math.max(0,1-(Date.now()-interactStart)/INTERAGINDO_TIMEOUT_MS);
+  interactTimerFill.style.width=(frac*100)+'%';
+  interactTimerFill.style.background=`rgba(${rgbAtual[0]},${rgbAtual[1]},${rgbAtual[2]},.6)`;
+  if (frac>0) interactRafId=requestAnimationFrame(animarTimerInteragindo);
+}
+
+// ── Modo selfie ───────────────────────────────────────────────
+// Botão "selfie" (visível no modo 'interagindo') chama iniciarSelfie().
+// Fluxo: botoes de pose -> contagem 3s -> pose congelada 4s -> volta ao interagindo.
+
+function iniciarSelfie() {
+  clearTimeout(interactTimerId); cancelAnimationFrame(interactRafId);
+  interactArea.classList.remove('visible');
+  selfieLabel.textContent='escolha a pose';
+  selfieBtns.style.display='';
+  selfieCountdown.textContent='';
+  selfieArea.classList.add('visible');
+  selfiePoseAtual=null;
+}
+
+function fecharSelfie() {
+  selfieArea.classList.remove('visible');
+  clearTimeout(selfieTimerId); selfiePoseAtual=null;
+}
+
+// Botões "feliz" / "piscando" / "sorrindo" (tela de escolha da selfie)
+function escolherPose(pose) {
+  selfiePoseAtual=pose;
+  selfieBtns.style.display='none';
+  selfieLabel.textContent='preparando...';
+  selfieCountdown.style.color=css(rgbAtual,1);
+  let conta=3;
+  selfieCountdown.textContent=conta;
+  const tick=()=>{
+    conta--;
+    if (conta>0) { selfieCountdown.textContent=conta; selfieTimerId=setTimeout(tick,1000); }
+    else         { selfieCountdown.textContent='[.]'; selfieTimerId=setTimeout(()=>entrarPoseSelfie(pose),500); }
+  };
+  selfieTimerId=setTimeout(tick,1000);
+}
+
+function entrarPoseSelfie(pose) {
+  if (pose==='feliz') {
+    // Pose feliz = modo feliz literal, depois volta ao interagindo
+    fecharSelfie();
+    setMode('feliz');
+    selfieTimerId=setTimeout(()=>{ setMode('interagindo'); }, FELIZ_DURACAO_MS);
+    return;
+  }
+  selfiePoseAtual=pose;
+  modoAtual='selfie'; // muda diretamente para nao resetar as areas de botoes
+  rgbDe=[...rgbAtual]; rgbPara=[...MODOS.selfie.cor]; corT=0;
+  selfieCountdown.textContent=':)';
+  selfieLabel.textContent='sorri!';
+  // Apos 4s de pose, volta ao interagindo
+  selfieTimerId=setTimeout(()=>{ fecharSelfie(); setMode('interagindo'); }, 4000);
+}
+
+
+
+// ╔═════════════════════════════════════════════════════════════╗
+// ║  BLOCO 7b — PONG                                            ║
+// ║  Campo de jogo pixelado dentro do canvas do rosto.          ║
+// ║  Metamorfose: borda vira barras, olhos viram bolinha.        ║
+// ╚═════════════════════════════════════════════════════════════╝
+
+// ── Constantes ───────────────────────────────────────────────
+const PONG_W=350, PONG_H=350;
+const PONG_BARRA_W=70, PONG_BARRA_H=10, PONG_BOLA_R=7;
+const PONG_BARRA_Y_ROBO=30, PONG_BARRA_Y_JOGADOR=310;
+const PONG_REACAO_MS=4500;   // ms nos modos comemorando/triste antes de voltar
+const PONG_METAMORFOSE_MS=800;
+const PONG_IA_VEL=2.2, PONG_IA_ERRO=46;
+
+// ── Estado do pong ────────────────────────────────────────────
+let pongAtivo=false;
+let pongMetamorfozeMs=0;
+let pongBarraRoboX=175, pongBarraJogadorX=175;
+let pongBX=175, pongBY=175, pongBVX=2.0, pongBVY=2.4;
+let pongToqueX=null;
+let pongReacaoMs=0, pongReacaoTipo=null; // 'robo' | 'jogador' | null
+
+// ── Iniciar / sair / reset ────────────────────────────────────
+// Botão "jogar" (visível no modo 'interagindo') chama iniciarPong().
+function iniciarPong() {
+  if (pongAtivo) return;
+  pongAtivo=true;
+  pongMetamorfozeMs=0;
+  pongReacaoMs=0; pongReacaoTipo=null;
+  pongReset(true);
+  wrapper.classList.remove('bounce','bob','pop','wiggle');
+  interactArea.classList.remove('visible');
+  document.getElementById('pongSairBtn').classList.add('visible');
+  modoAtual='pong';
+  rgbDe=[...rgbAtual]; rgbPara=[...MODOS.pong.cor]; corT=0;
+}
+
+// Botão "sair" (flutuante sobre o canvas, durante o pong)
+function sairPong() {
+  pongAtivo=false;
+  pongReacaoMs=0; pongReacaoTipo=null;
+  document.getElementById('pongSairBtn').classList.remove('visible');
+  setMode('interagindo');
+}
+
+function pongReset(primeiraVez) {
+  pongBX=175; pongBY=175;
+  const ang=(Math.random()*0.5+0.3)*(Math.random()<0.5?1:-1);
+  const spd=primeiraVez?2.2:2.6;
+  pongBVX=Math.cos(ang)*spd*(Math.random()<0.5?1:-1);
+  pongBVY=Math.sin(ang)*spd*(Math.random()<0.5?1:-1);
+  if (Math.abs(pongBVY)<1.2) pongBVY=1.2*Math.sign(pongBVY||1);
+  pongBarraRoboX=175; pongBarraJogadorX=175;
+  pongToqueX=null;
+}
+
+// ── Ponto marcado: pong apenas chama setMode ──────────────────
+function pongPonto(quem) {
+  pongReacaoTipo=quem;
+  pongReacaoMs=0;
+  if (quem==='robo') {
+    setMode('comemorando');
+    wrapper.classList.remove('bob','wiggle');
+    wrapper.classList.add('bounce');
+  } else {
+    setMode('triste');
+    wrapper.classList.remove('bounce','wiggle');
+    wrapper.classList.add('bob');
+  }
+}
+
+// ── Tick do pong ──────────────────────────────────────────────
+function tickPong(dt) {
+  if (!pongAtivo) return;
+
+  // Metamorfose
+  if (pongMetamorfozeMs<PONG_METAMORFOSE_MS) {
+    pongMetamorfozeMs=Math.min(PONG_METAMORFOSE_MS,pongMetamorfozeMs+dt);
+    return;
+  }
+
+  // Reação: aguarda PONG_REACAO_MS e volta ao jogo
+  if (pongReacaoTipo!==null) {
+    pongReacaoMs+=dt;
+    if (pongReacaoMs>=PONG_REACAO_MS) {
+      pongReacaoTipo=null; pongReacaoMs=0;
+      wrapper.classList.remove('bounce','bob','wiggle','pop');
+      modoAtual='pong';
+      rgbDe=[...rgbAtual]; rgbPara=[...MODOS.pong.cor]; corT=0;
+      pongReset(false);
+    }
+    return;
+  }
+
+  // IA
+  const alvo=pongBX+(Math.random()-0.5)*PONG_IA_ERRO;
+  const dx=alvo-pongBarraRoboX;
+  pongBarraRoboX+=Math.sign(dx)*Math.min(Math.abs(dx),PONG_IA_VEL);
+  pongBarraRoboX=Math.max(PONG_BARRA_W/2,Math.min(PONG_W-PONG_BARRA_W/2,pongBarraRoboX));
+
+  // Jogador
+  if (pongToqueX!==null) {
+    const dxJ=pongToqueX-pongBarraJogadorX;
+    pongBarraJogadorX+=Math.sign(dxJ)*Math.min(Math.abs(dxJ),14);
+    pongBarraJogadorX=Math.max(PONG_BARRA_W/2,Math.min(PONG_W-PONG_BARRA_W/2,pongBarraJogadorX));
+  }
+
+  // Bolinha
+  const steps=Math.ceil(dt/8);
+  const sx=pongBVX*(dt/steps)/8, sy=pongBVY*(dt/steps)/8;
+  for (let s=0;s<steps;s++) {
+    pongBX+=sx; pongBY+=sy;
+    if (pongBX-PONG_BOLA_R<0)      { pongBX=PONG_BOLA_R; pongBVX=Math.abs(pongBVX); }
+    if (pongBX+PONG_BOLA_R>PONG_W) { pongBX=PONG_W-PONG_BOLA_R; pongBVX=-Math.abs(pongBVX); }
+    if (pongBY-PONG_BOLA_R<=PONG_BARRA_Y_ROBO+PONG_BARRA_H/2 && pongBY>PONG_BARRA_Y_ROBO-10
+        && Math.abs(pongBX-pongBarraRoboX)<PONG_BARRA_W/2+PONG_BOLA_R) {
+      pongBY=PONG_BARRA_Y_ROBO+PONG_BARRA_H/2+PONG_BOLA_R;
+      pongBVY=Math.abs(pongBVY)*1.04;
+      pongBVX+=(pongBX-pongBarraRoboX)*0.05;
+    }
+    if (pongBY+PONG_BOLA_R>=PONG_BARRA_Y_JOGADOR-PONG_BARRA_H/2 && pongBY<PONG_BARRA_Y_JOGADOR+10
+        && Math.abs(pongBX-pongBarraJogadorX)<PONG_BARRA_W/2+PONG_BOLA_R) {
+      pongBY=PONG_BARRA_Y_JOGADOR-PONG_BARRA_H/2-PONG_BOLA_R;
+      pongBVY=-Math.abs(pongBVY)*1.04;
+      pongBVX+=(pongBX-pongBarraJogadorX)*0.05;
+    }
+    const spd=Math.sqrt(pongBVX**2+pongBVY**2);
+    if (spd>5.5) { pongBVX*=5.5/spd; pongBVY*=5.5/spd; }
+    if (pongBY>PONG_H+10) { pongPonto('robo');    return; }
+    if (pongBY<-10)        { pongPonto('jogador'); return; }
+  }
+}
+
+// ── Desenha pong (metamorfose + jogo ativo) ───────────────────
+function desenharPong(ts) {
+  if (!pongAtivo) return;
+  const t=pongMetamorfozeMs/PONG_METAMORFOSE_MS;
+  const tE=ease(t);
+
+  // Metamorfose
+  if (t<1) {
+    const cx=PONG_W/2, cy=PONG_H/2;
+    for (let i=0;i<BORDA_SORTED.length;i++) {
+      const {c,r}=BORDA_SORTED[i];
+      const px=c*CELL, py=r*CELL;
+      const topoOuBase=py<cy?PONG_BARRA_Y_ROBO:PONG_BARRA_Y_JOGADOR;
+      const frac=(c*CELL)/PONG_W;
+      const txDest=cx-PONG_BARRA_W/2+frac*PONG_BARRA_W;
+      const txFinal=Math.min(cx+PONG_BARRA_W/2,Math.max(cx-PONG_BARRA_W/2,txDest));
+      const finalX=px+(txFinal-px)*tE, finalY=py+(topoOuBase-py)*tE;
+      const fc=Math.floor(finalX/CELL), fr=Math.floor(finalY/CELL);
+      softCtx.fillStyle=css(rgbAtual,.6); softCtx.fillRect(fc*CELL,fr*CELL,PX,PX); softCtx.fillRect(fc*CELL,fr*CELL,PX,PX); softCtx.fillRect(fc*CELL,fr*CELL,PX,PX);
+      hardCtx.fillStyle=css(rgbAtual,.6); hardCtx.fillRect(fc*CELL,fr*CELL,PX,PX); hardCtx.fillRect(fc*CELL,fr*CELL,PX,PX);
+      sharpCtx.fillStyle=css(rgbAtual,.7); sharpCtx.fillRect(fc*CELL,fr*CELL,PX,PX);
+    }
+    const lx=OLHO_ESQ_X+(cx-OLHO_ESQ_X)*tE, rx=OLHO_DIR_X+(cx-OLHO_DIR_X)*tE;
+    const oy=OLHO_Y+(cy-OLHO_Y)*tE, ow=OLHO_W*(1-tE*0.6), oh=OLHO_H*(1-tE*0.85);
+    if (oh>1) {
+      drawGlow(rasterizarOlho(lx,oy,ow,oh,OLHO_R),rgbAtual,1);
+      drawGlow(rasterizarOlho(rx,oy,ow,oh,OLHO_R),rgbAtual,1);
+    }
+    return;
+  }
+
+  // Em reação: render principal cuida do rosto e dos efeitos
+  if (pongReacaoTipo!==null) return;
+
+  // Jogo ativo
+  drawGlow(rasterizarOlho(pongBarraRoboX,  PONG_BARRA_Y_ROBO,    PONG_BARRA_W,PONG_BARRA_H,3),rgbAtual,.9);
+  drawGlow(rasterizarOlho(pongBarraJogadorX,PONG_BARRA_Y_JOGADOR, PONG_BARRA_W,PONG_BARRA_H,3),[80,200,255],.9);
+  drawGlow(rasterizarOlho(pongBX,pongBY,PONG_BOLA_R*2,PONG_BOLA_R*2,PONG_BOLA_R),[255,255,255],1);
+}
+
+function pongHandleTouch(clientX) {
+  if (!pongAtivo||pongMetamorfozeMs<PONG_METAMORFOSE_MS||pongReacaoTipo!==null) return;
+  const rect=document.getElementById('sharpCanvas').getBoundingClientRect();
+  pongToqueX=(clientX-rect.left)/(rect.width/350);
+}
+
+// =====================================================
+//  FOGOS DE ARTIFÍCIO (modo comemorando)
+//  Foguetes sobem com trilha, explodem em partículas
+//  com física real: velocidade inicial + gravidade + fade
+// =====================================================
+
+const FOGO_CORES=[
+  [255,60,60],[255,150,20],[255,230,30],[60,255,80],
+  [50,210,255],[130,80,255],[210,50,255],[255,80,170],
+  [255,255,220],[255,180,255],[80,255,200],
+];
+
+const FOGO_DUR_SUBIDA=850;
+const FOGO_DUR_EXP=2200;
+const FOGO_CICLO=FOGO_DUR_SUBIDA+FOGO_DUR_EXP+300;
+
+const FOGO_SLOTS=[
+  {phase:0.00},{phase:0.20},{phase:0.42},{phase:0.63},{phase:0.83},
+];
+const FOGO_N=FOGO_SLOTS.length;
+
+const PART_GRAVIDADE=0.00011;  // reduzido — física mais suave
+const PART_ATRITO=0.992;       // menos atrito — partículas viajam mais longe
+
+function gerarParticulas(cx,cy,cor,tipo) {
+  const parts=[];
+  let n,velBase;
+  if      (tipo==='radial') { n=36; velBase=0.115; }
+  else if (tipo==='estrela'){ n=24; velBase=0.130; }
+  else if (tipo==='anel')   { n=44; velBase=0.095; }
+  else                      { n=30; velBase=0.120; }
+  for (let k=0;k<n;k++) {
+    let ang,vel;
+    if (tipo==='estrela') {
+      ang=(k/n)*Math.PI*2;
+      vel=k%2===0?velBase:velBase*0.42;
+    } else if (tipo==='anel') {
+      ang=(k/n)*Math.PI*2;
+      vel=velBase*(0.90+Math.random()*0.20);
+    } else if (tipo==='chuva') {
+      ang=(-Math.PI*0.15)+(k/n)*Math.PI*1.30;
+      vel=velBase*(0.7+Math.random()*0.6);
+    } else {
+      ang=(k/n)*Math.PI*2+(Math.random()-0.5)*0.22;
+      vel=velBase*(0.70+Math.random()*0.60);
+    }
+    const br=0.80+Math.random()*0.45;
+    const pcor=[Math.min(255,Math.round(cor[0]*br)),Math.min(255,Math.round(cor[1]*br)),Math.min(255,Math.round(cor[2]*br))];
+    parts.push({x:cx,y:cy,vx:Math.cos(ang)*vel,vy:Math.sin(ang)*vel,cor:pcor,vida:0.85+Math.random()*0.15,tamanho:1.8+Math.random()*2.0});
+  }
+  // Fagulhas brancas centrais — mais, maiores
+  for (let k=0;k<14;k++) {
+    const ang=Math.random()*Math.PI*2;
+    const vel=velBase*1.6*(0.4+Math.random()*0.6);
+    parts.push({x:cx,y:cy,vx:Math.cos(ang)*vel,vy:Math.sin(ang)*vel,cor:[255,248,210],vida:0.45+Math.random()*0.30,tamanho:1.2+Math.random()*0.8});
+  }
+  return parts;
+}
+
+function sortearFogoSlot() {
+  const cor=FOGO_CORES[Math.floor(Math.random()*FOGO_CORES.length)];
+  const x0=50+Math.random()*250;
+  const y0=340;
+  const xE=Math.max(30,Math.min(320,x0+(Math.random()-0.5)*100));
+  const yE=110+Math.random()*90;
+  const tipo=['radial','estrela','anel','chuva'][Math.floor(Math.random()*4)];
+  const partes=gerarParticulas(xE,yE,cor,tipo);
+  return {cor,x0,y0,xE,yE,tipo,partes,cidx:0};
+}
+
+let fogoSlotData=FOGO_SLOTS.map(()=>sortearFogoSlot());
+let fogoOffset=0;
+
+function posicaoFoguete(sd,cicloMs) {
+  const prog=Math.min(1,cicloMs/FOGO_DUR_SUBIDA);
+  const t=ease(prog);
+  const cxb=sd.x0+(sd.xE-sd.x0)*0.5+(Math.sin(sd.x0*0.05)*28);
+  const cyb=(sd.y0+sd.yE)*0.5-30;
+  const u=1-t;
+  return {
+    x:u*u*sd.x0+2*u*t*cxb+t*t*sd.xE,
+    y:u*u*sd.y0+2*u*t*cyb+t*t*sd.yE,
+  };
+}
+
+function avancarFogos(dt) {
+  if (modoAtual!=='comemorando') return;
+  fogoOffset+=dt;
+}
+
+function desenharFogos() {
+  if (modoAtual!=='comemorando') return;
+  const cols=Math.ceil(W/CELL), rows=Math.ceil(H/CELL);
+
+  for (let si=0;si<FOGO_N;si++) {
+    const slot=FOGO_SLOTS[si];
+    const sd=fogoSlotData[si];
+    const cicloMs=(fogoOffset+slot.phase*FOGO_CICLO)%FOGO_CICLO;
+
+    const cidx=Math.floor((fogoOffset+slot.phase*FOGO_CICLO)/FOGO_CICLO)|0;
+    if (cidx!==sd.cidx) { fogoSlotData[si]=sortearFogoSlot(); fogoSlotData[si].cidx=cidx; continue; }
+
+    if (cicloMs<FOGO_DUR_SUBIDA) {
+      // ── SUBIDA: foguete + trilha ──
+      const {x,y}=posicaoFoguete(sd,cicloMs);
+      const cor=sd.cor;
+      const colStr=`${cor[0]},${cor[1]},${cor[2]}`;
+      // Trilha: 10 amostras no passado
+      for (let k=1;k<=10;k++) {
+        const pastMs=Math.max(0,cicloMs-k*55);
+        const {x:px,y:py}=posicaoFoguete(sd,pastMs);
+        const a=(1-k/10)*0.65;
+        const sz=2.0*(1-k/10)+0.5;
+        const fc=Math.floor(px/CELL), fr=Math.floor(py/CELL);
+        if (fc<0||fr<0||fc>=cols||fr>=rows) continue;
+        softCtx.fillStyle=`rgba(${colStr},${(a*0.8).toFixed(2)})`;
+        softCtx.fillRect(fc*CELL,fr*CELL,sz,sz); softCtx.fillRect(fc*CELL,fr*CELL,sz,sz);
+        hardCtx.fillStyle=`rgba(${colStr},${(a*0.6).toFixed(2)})`;
+        hardCtx.fillRect(fc*CELL,fr*CELL,sz,sz);
+      }
+      // Ponta — halo 3x3
+      const fc=Math.floor(x/CELL), fr=Math.floor(y/CELL);
+      if (fc>=0&&fr>=0&&fc<cols&&fr<rows) {
+        for (let dx=-1;dx<=1;dx++) for (let dy=-1;dy<=1;dy++) {
+          const fc2=fc+dx, fr2=fr+dy;
+          if (fc2<0||fr2<0||fc2>=cols||fr2>=rows) continue;
+          softCtx.fillStyle=`rgba(${colStr},${(0.5-Math.abs(dx)*0.15-Math.abs(dy)*0.15).toFixed(2)})`;
+          softCtx.fillRect(fc2*CELL,fr2*CELL,CELL,CELL);
+        }
+        hardCtx.fillStyle=`rgba(${colStr},0.9)`; hardCtx.fillRect(fc*CELL,fr*CELL,CELL,CELL);
+        sharpCtx.fillStyle=`rgba(255,255,240,1.0)`; sharpCtx.fillRect(fc*CELL,fr*CELL,CELL,CELL);
+      }
+    } else {
+      // ── EXPLOSÃO: partículas com física + flash central ──
+      const expMs=cicloMs-FOGO_DUR_SUBIDA;
+      if (expMs>FOGO_DUR_EXP) continue;
+
+      const cor=sd.cor;
+      const colStr=`${cor[0]},${cor[1]},${cor[2]}`;
+
+      // Flash central: esfera branca que expande e some nos primeiros 120ms
+      if (expMs<120) {
+        const flashAlpha=Math.pow(1-expMs/120,1.8);
+        const flashR=Math.round(3+expMs*0.12); // raio cresce com o tempo
+        const fcx=Math.floor(sd.xE/CELL), fcy=Math.floor(sd.yE/CELL);
+        for (let dx=-flashR;dx<=flashR;dx++) for (let dy=-flashR;dy<=flashR;dy++) {
+          if (dx*dx+dy*dy>flashR*flashR) continue;
+          const fc2=fcx+dx, fr2=fcy+dy;
+          if (fc2<0||fr2<0||fc2>=cols||fr2>=rows) continue;
+          const dist=Math.sqrt(dx*dx+dy*dy)/flashR;
+          const fa=flashAlpha*(1-dist*0.7);
+          // Soft: halo colorido largo
+          softCtx.fillStyle=`rgba(${colStr},${(fa*0.9).toFixed(2)})`;
+          softCtx.fillRect(fc2*CELL,fr2*CELL,CELL,CELL);
+          softCtx.fillRect(fc2*CELL,fr2*CELL,CELL,CELL);
+          softCtx.fillRect(fc2*CELL,fr2*CELL,CELL,CELL);
+          // Hard + sharp: núcleo branco
+          if (dist<0.5) {
+            hardCtx.fillStyle=`rgba(255,255,240,${(fa*0.95).toFixed(2)})`;
+            hardCtx.fillRect(fc2*CELL,fr2*CELL,CELL,CELL);
+            sharpCtx.fillStyle=`rgba(255,255,255,${fa.toFixed(2)})`;
+            sharpCtx.fillRect(fc2*CELL,fr2*CELL,CELL,CELL);
+          }
+        }
+      }
+
+      // Anel de choque: expande rapidamente do centro nos primeiros 200ms
+      if (expMs<200) {
+        const ringAlpha=Math.pow(1-expMs/200,2.2)*0.7;
+        const ringR=Math.round(expMs*0.45);
+        const fcx=Math.floor(sd.xE/CELL), fcy=Math.floor(sd.yE/CELL);
+        for (let dx=-ringR-1;dx<=ringR+1;dx++) for (let dy=-ringR-1;dy<=ringR+1;dy++) {
+          const d=Math.sqrt(dx*dx+dy*dy);
+          if (d<ringR-1.5||d>ringR+1.5) continue;
+          const fc2=fcx+dx, fr2=fcy+dy;
+          if (fc2<0||fr2<0||fc2>=cols||fr2>=rows) continue;
+          softCtx.fillStyle=`rgba(${colStr},${(ringAlpha*0.8).toFixed(2)})`;
+          softCtx.fillRect(fc2*CELL,fr2*CELL,CELL,CELL);
+          softCtx.fillRect(fc2*CELL,fr2*CELL,CELL,CELL);
+          hardCtx.fillStyle=`rgba(255,255,240,${(ringAlpha*0.6).toFixed(2)})`;
+          hardCtx.fillRect(fc2*CELL,fr2*CELL,CELL,CELL);
+        }
+      }
+
+      // Partículas individuais com física
+      for (const p of sd.partes) {
+        const px=p.x+p.vx*expMs;
+        const py=p.y+p.vy*expMs+0.5*PART_GRAVIDADE*expMs*expMs;
+        const vidaMs=FOGO_DUR_EXP*p.vida;
+        let alpha;
+        if (expMs<80) {
+          alpha=ease(expMs/80);
+        } else {
+          alpha=Math.max(0,Math.pow(1-((expMs-80)/(vidaMs-80)),1.4));
+        }
+        if (alpha<0.03) continue;
+        const fc=Math.floor(px/CELL), fr=Math.floor(py/CELL);
+        if (fc<0||fr<0||fc>=cols||fr>=rows) continue;
+        const pcor=p.cor;
+        const pStr=`${pcor[0]},${pcor[1]},${pcor[2]}`;
+        const sz=p.tamanho;
+        // Glow suave em 3x3 ao redor da partícula (apenas soft)
+        for (let dx=-1;dx<=1;dx++) for (let dy=-1;dy<=1;dy++) {
+          const fc2=fc+dx, fr2=fr+dy;
+          if (fc2<0||fr2<0||fc2>=cols||fr2>=rows) continue;
+          const ga=alpha*(0.35-Math.abs(dx)*0.10-Math.abs(dy)*0.10);
+          if (ga<0.02) continue;
+          softCtx.fillStyle=`rgba(${pStr},${ga.toFixed(2)})`;
+          softCtx.fillRect(fc2*CELL,fr2*CELL,CELL,CELL);
+        }
+        softCtx.fillStyle=`rgba(${pStr},${(alpha*0.65).toFixed(2)})`;
+        softCtx.fillRect(fc*CELL,fr*CELL,sz+1,sz+1); softCtx.fillRect(fc*CELL,fr*CELL,sz+1,sz+1); softCtx.fillRect(fc*CELL,fr*CELL,sz+1,sz+1);
+        hardCtx.fillStyle=`rgba(${pStr},${(alpha*0.85).toFixed(2)})`;
+        hardCtx.fillRect(fc*CELL,fr*CELL,sz,sz); hardCtx.fillRect(fc*CELL,fr*CELL,sz,sz);
+        sharpCtx.fillStyle=`rgba(${pStr},${alpha.toFixed(2)})`;
+        sharpCtx.fillRect(fc*CELL,fr*CELL,sz,sz);
+      }
+    }
+  }
+}
+
+// =====================================================
+//  LÁGRIMAS (modo triste)
+//  Mesmo padrão das gotas de suor: slots com Y contínuo
+// =====================================================
+
+// 4 lágrimas: 2 sob cada olho, escalonadas
+const LAG_COR=[140,190,255];
+const LAG_VELOCIDADE=55;  // px/s
+const LAG_Y_INI=OLHO_Y+OLHO_H*0.5+14; // logo abaixo dos olhos
+const LAG_Y_FIM=LAG_Y_INI+180;
+const LAG_FADE_IN=20, LAG_FADE_OUT=35;
+const LAG_CICLO=(LAG_Y_FIM-LAG_Y_INI)/LAG_VELOCIDADE*1000;
+
+const LAG_SLOTS=[
+  {x:OLHO_ESQ_X-5, w:14, h:28, phase:0.00},
+  {x:OLHO_ESQ_X+5, w:10, h:22, phase:0.55},
+  {x:OLHO_DIR_X-5, w:10, h:22, phase:0.28},
+  {x:OLHO_DIR_X+5, w:14, h:28, phase:0.75},
+];
+
+let lagOffset=0;
+
+function alphaLagrima(y) {
+  if (y<LAG_Y_INI+LAG_FADE_IN)  return Math.max(0,(y-LAG_Y_INI)/LAG_FADE_IN);
+  if (y>LAG_Y_FIM-LAG_FADE_OUT) return Math.max(0,(LAG_Y_FIM-y)/LAG_FADE_OUT);
+  return 1;
+}
+
+
+// =====================================================
+//  MATRIX RAIN (modo erro) — chars 9px, colunas densas
+// =====================================================
+const MTX_CHARS='01!?><|#@$~^*=-_:;ERR><01!01!?><|#@$~^*=-_:;ERR';
+const MTX_NCOLS=Math.floor(350/7);
+let mtxColunas=Array.from({length:MTX_NCOLS},()=>({
+  y: -(4+Math.floor(Math.random()*40)),
+  vel: 0.014+Math.random()*0.022,
+  trail: 12+Math.floor(Math.random()*14),
+  chars: Array.from({length:48},()=>MTX_CHARS[Math.floor(Math.random()*MTX_CHARS.length)]),
+  mutTimer: 0, mutInterval: 50+Math.random()*120,
+}));
+let mtxOffset=0;
+
+function avancarMatrix(dt) {
+  if (modoAtual!=='erro') return;
+  mtxOffset+=dt;
+  const CW=Math.floor(350/MTX_NCOLS), CH=10, maxRows=Math.ceil(350/CH)+30;
+  for (const col of mtxColunas) {
+    col.y+=col.vel*dt;
+    if (col.y-col.trail>maxRows) { col.y=-(4+Math.floor(Math.random()*20)); col.vel=0.012+Math.random()*0.020; col.trail=8+Math.floor(Math.random()*10); }
+    col.mutTimer+=dt;
+    if (col.mutTimer>col.mutInterval) { col.mutTimer=0; col.mutInterval=50+Math.random()*120; col.chars[Math.floor(Math.random()*48)]=MTX_CHARS[Math.floor(Math.random()*MTX_CHARS.length)]; }
+  }
+}
+
+function desenharMatrix() {
+  if (modoAtual!=='erro') return;
+  const [r,g,b]=rgbAtual;
+  const CW=Math.floor(350/MTX_NCOLS), CH=10, fsize=9;
+  softCtx.font=hardCtx.font=sharpCtx.font=`bold ${fsize}px 'Share Tech Mono',monospace`;
+  for (let ci=0;ci<MTX_NCOLS;ci++) {
+    const col=mtxColunas[ci], head=Math.floor(col.y);
+    for (let ri=0;ri<48;ri++) {
+      const dist=head-ri; if(dist<0||dist>col.trail) continue;
+      const x=ci*CW+1, y=ri*CH+CH;
+      if(y<0||y>354) continue;
+      const ch=col.chars[ri];
+      const alpha=dist===0?.85:Math.pow(1-dist/col.trail,2.2)*.55; if(alpha<.03) continue;
+      if(dist===0){
+        softCtx.fillStyle=`rgba(180,255,180,${(alpha*.12).toFixed(2)})`; hardCtx.fillStyle=`rgba(180,255,180,${(alpha*.28).toFixed(2)})`; sharpCtx.fillStyle=`rgba(180,255,180,${(alpha*.55).toFixed(2)})`;
+      } else {
+        softCtx.fillStyle=`rgba(${r},${g},${b},${(alpha*.12).toFixed(2)})`; hardCtx.fillStyle=`rgba(${r},${g},${b},${(alpha*.22).toFixed(2)})`; sharpCtx.fillStyle=`rgba(${r},${g},${b},${(alpha*.38).toFixed(2)})`;
+      }
+      softCtx.fillText(ch,x,y); softCtx.fillText(ch,x,y);
+      hardCtx.fillText(ch,x,y);
+      sharpCtx.fillText(ch,x,y);
+    }
+  }
+}
+
+function avancarLagrimas(dt) {
+  if (modoAtual!=='triste') return;
+  lagOffset+=dt;
+}
+
+function desenharLagrimas() {
+  if (modoAtual!=='triste') return;
+  for (const slot of LAG_SLOTS) {
+    const cicloMs=(lagOffset+slot.phase*LAG_CICLO)%LAG_CICLO;
+    const y=LAG_Y_INI+(cicloMs/LAG_CICLO)*(LAG_Y_FIM-LAG_Y_INI);
+    const a=alphaLagrima(y); if (a<0.02) continue;
+    const px=rasterizarGota(slot.x,y,slot.w,slot.h);
+    softCtx.fillStyle=css(LAG_COR,a*0.55); for(let n=0;n<3;n++) for(let i=0;i<px.length;i+=2) softCtx.fillRect(px[i]*CELL,px[i+1]*CELL,PX,PX);
+    hardCtx.fillStyle=css(LAG_COR,a*0.45); for(let n=0;n<2;n++) for(let i=0;i<px.length;i+=2) hardCtx.fillRect(px[i]*CELL,px[i+1]*CELL,PX,PX);
+    sharpCtx.fillStyle=css(LAG_COR,a);     for(let i=0;i<px.length;i+=2) sharpCtx.fillRect(px[i]*CELL,px[i+1]*CELL,PX,PX);
+  }
+}
+
+// =====================================================
+//  OLHOS — COMEMORANDO e TRISTE
+// =====================================================
+
+// COMEMORANDO — meia-lua ^^ pulsando leve, sobe/desce com bounce
+const CICLO_COMEMORANDO=600;
+function olhoComemorando(ct) {
+  const pulso=0.04+Math.abs(Math.sin(olhoMs/300))*0.05;
+  const sobir=-14+Math.sin(olhoMs/300)*6;
+  return {scaleYL:pulso, scaleYR:pulso, offsetX:0, offsetY:sobir};
+}
+
+// TRISTE — pálpebra pesada, tremor de choro, olhos abaixados
+const CICLO_TRISTE=2800;
+function olhoTriste(ct) {
+  const baseL=0.38+Math.sin(olhoMs/2200)*0.06;
+  const baseR=0.32+Math.sin(olhoMs/1800+1.1)*0.05;
+  const tremorL=Math.sin(olhoMs/60)*0.05+Math.sin(olhoMs/130)*0.02;
+  const tremorR=Math.sin(olhoMs/55+0.9)*0.04+Math.sin(olhoMs/110+2.1)*0.03;
+  const descer=18+Math.sin(olhoMs/2600)*5;
+  const afastar=4+Math.sin(olhoMs/3000)*2;
+  return {scaleYL:Math.max(0.06,baseL+tremorL), scaleYR:Math.max(0.06,baseR+tremorR), offsetX:afastar, offsetY:descer};
+}
+
+
+
+// ╔═════════════════════════════════════════════════════════════╗
+// ║  BLOCO 8 — ESCALONAMENTO RESPONSIVO                         ║
+// ║  Ajusta o tamanho do robo para caber na tela.               ║
+// ╚═════════════════════════════════════════════════════════════╝
+
+const scaleContainer=document.getElementById('scaleContainer');
+
+function aplicarEscala() {
+  const escala=Math.min(1,Math.min(window.innerWidth-24,480)/350);
+  const tamanho=Math.round(350*escala);
+  scaleContainer.style.width=tamanho+'px';
+  scaleContainer.style.height=tamanho+'px';
+  wrapper.style.transform=`scale(${escala})`;
+  wrapper.style.transformOrigin='top left';
+  wrapper.style.setProperty('--rs',escala); // usado pelas animacoes CSS
+}
+window.addEventListener('resize',aplicarEscala);
+aplicarEscala();
+
+
+// ╔═════════════════════════════════════════════════════════════╗
+// ║  BLOCO 9 — MOTOR DE RENDERIZACAO                            ║
+// ║  Roda ~60x por segundo. Nao altere sem saber o que faz.     ║
+// ╚═════════════════════════════════════════════════════════════╝
+
+const W=350, H=350;
+const CELL=3, PX=1.5; // CELL = tamanho da celula | PX = tamanho do ponto desenhado
+
+let rgbDe=[...MODOS.navegando.cor], rgbPara=[...MODOS.navegando.cor], rgbAtual=[...MODOS.navegando.cor];
+let corT=1, olhoMs=0, ultimoTs=null;
+
+const softCanvas=document.getElementById('glowSoftCanvas');
+const hardCanvas=document.getElementById('glowHardCanvas');
+const softCtx=softCanvas.getContext('2d');
+const hardCtx=hardCanvas.getContext('2d');
+const sharpCtx=document.getElementById('sharpCanvas').getContext('2d');
+
+const ease=t=>t<0.5?2*t*t:-1+(4-2*t)*t; // ease-in-out quadratico
+function css(c,a=1) { return `rgba(${c[0]|0},${c[1]|0},${c[2]|0},${a})`; }
+function lerp3(a,b,t) { return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]; }
+
+// Desenha pixels com efeito de glow em 3 camadas.
+// Soft: 3 passes | Hard: 2 passes | Sharp: 1 pass
+function drawGlow(pixels,cor,a) {
+  const style=css(cor,a);
+  softCtx.fillStyle=style;
+  for (let n=0;n<3;n++) for (let i=0;i<pixels.length;i+=2) softCtx.fillRect(pixels[i]*CELL,pixels[i+1]*CELL,PX,PX);
+  hardCtx.fillStyle=style;
+  for (let n=0;n<2;n++) for (let i=0;i<pixels.length;i+=2) hardCtx.fillRect(pixels[i]*CELL,pixels[i+1]*CELL,PX,PX);
+  sharpCtx.fillStyle=style;
+  for (let i=0;i<pixels.length;i+=2) sharpCtx.fillRect(pixels[i]*CELL,pixels[i+1]*CELL,PX,PX);
+}
+
+// Mascara da borda: canvas oculto -> grade de pixels para animacao
+function buildBorderMask() {
+  const off=document.createElement('canvas'); off.width=W; off.height=H;
+  const ctx=off.getContext('2d');
+  const [bx,by,bw,bh,br]=[BORDA_X,BORDA_Y,BORDA_W,BORDA_H,BORDA_R];
+  ctx.strokeStyle='#fff'; ctx.lineWidth=BORDA_ESPESSURA; ctx.lineJoin='round';
+  ctx.beginPath();
+  ctx.moveTo(bx+br,by); ctx.lineTo(bx+bw-br,by);
+  ctx.arcTo(bx+bw,by,bx+bw,by+br,br); ctx.lineTo(bx+bw,by+bh-br);
+  ctx.arcTo(bx+bw,by+bh,bx+bw-br,by+bh,br); ctx.lineTo(bx+br,by+bh);
+  ctx.arcTo(bx,by+bh,bx,by+bh-br,br); ctx.lineTo(bx,by+br);
+  ctx.arcTo(bx,by,bx+br,by,br); ctx.closePath(); ctx.stroke();
+  const data=ctx.getImageData(0,0,W,H).data;
+  const cols=Math.ceil(W/CELL), rows=Math.ceil(H/CELL);
+  const mask=new Uint8Array(cols*rows);
+  for (let r=0;r<rows;r++) for (let c=0;c<cols;c++) {
+    const px=Math.min(c*CELL,W-1), py=Math.min(r*CELL,H-1);
+    if (data[(py*W+px)*4+3]>40) mask[r*cols+c]=1;
+  }
+  return {mask,cols,rows};
+}
+const BORDA=buildBorderMask();
+
+// Ordena pixels da borda por angulo — permite animacoes de varredura
+function buildBorderSorted() {
+  const {mask,cols,rows}=BORDA;
+  const cx=W/2, cy=H/2, pts=[];
+  for (let r=0;r<rows;r++) for (let c=0;c<cols;c++) {
+    if (!mask[r*cols+c]) continue;
+    pts.push({c,r,a:Math.atan2(r*CELL+PX*.5-cy,c*CELL+PX*.5-cx)});
+  }
+  pts.sort((a,b)=>a.a-b.a);
+  return pts.map((p,i)=>({...p,t:i/pts.length}));
+}
+const BORDA_SORTED=buildBorderSorted();
+const BORDA_LEN=BORDA_SORTED.length;
+
+// Rasteriza retangulo arredondado (olhos) -> lista [col, row...]
+function rasterizarOlho(cx,cy,w,h,r) {
+  if (h<1) return [];
+  const x0=cx-w/2, y0=cy-h/2, cr=Math.min(r,w/2,h/2);
+  const c0=Math.max(0,Math.floor(x0/CELL)), c1=Math.min(Math.ceil(W/CELL)-1,Math.ceil((x0+w)/CELL));
+  const r0=Math.max(0,Math.floor(y0/CELL)), r1=Math.min(Math.ceil(H/CELL)-1,Math.ceil((y0+h)/CELL));
+  const out=[];
+  for (let row=r0;row<=r1;row++) for (let col=c0;col<=c1;col++) {
+    const px=col*CELL+PX*.5, py=row*CELL+PX*.5;
+    const lx=px-x0, ly=py-y0;
+    if (lx<0||lx>w||ly<0||ly>h) continue;
+    let ok=true;
+    if      (lx<cr   &&ly<cr)   ok=(lx-cr)**2+(ly-cr)**2<=cr**2;
+    else if (lx>w-cr &&ly<cr)   ok=(lx-(w-cr))**2+(ly-cr)**2<=cr**2;
+    else if (lx<cr   &&ly>h-cr) ok=(lx-cr)**2+(ly-(h-cr))**2<=cr**2;
+    else if (lx>w-cr &&ly>h-cr) ok=(lx-(w-cr))**2+(ly-(h-cr))**2<=cr**2;
+    if (ok) out.push(col,row);
+  }
+  return out;
+}
+
+// Rasteriza meia-lua sorridente: semicírculo com barriga pra baixo (^)
+// cx,cy = centro base do olho | w = largura | belly = altura da barriga (raio do arco)
+function rasterizarMeiaLua(cx, cy, w, belly) {
+  const out = [];
+  const rx = w / 2;          // raio horizontal
+  const ry = belly;          // raio vertical (profundidade da barriga)
+  // Varredura: linha a linha de cima (cy - ry) até cy (centro = linha plana do topo)
+  const rowTop  = Math.max(0, Math.floor((cy - ry) / CELL));
+  const rowBot  = Math.min(Math.ceil(H / CELL) - 1, Math.ceil(cy / CELL));
+  const colL    = Math.max(0, Math.floor((cx - rx) / CELL));
+  const colR    = Math.min(Math.ceil(W / CELL) - 1, Math.ceil((cx + rx) / CELL));
+  for (let row = rowTop; row <= rowBot; row++) {
+    for (let col = colL; col <= colR; col++) {
+      const px = col * CELL + PX * 0.5;
+      const py = row * CELL + PX * 0.5;
+      // Elipse: (px-cx)²/rx² + (py-cy)²/ry² <= 1  e  py <= cy (metade inferior do oval)
+      const ex = (px - cx) / rx;
+      const ey = (py - cy) / ry;
+      if (ex * ex + ey * ey <= 1.0 && py <= cy + PX) out.push(col, row);
+    }
+  }
+  return out;
+}
+
+// Rasteriza wink — arco fino curvo pra cima, como o olho fechado do emoji 😉
+// cx,cy = centro do olho | w = largura | espessura = grossura da linha em px
+function rasterizarWink(cx, cy, w, espessura) {
+  const out = [];
+  const rx = w / 2;
+  const ry = w * 0.18; // curvatura do arco (quão arqueado)
+  // O arco fica na metade SUPERIOR do olho (cy - ry até cy)
+  // Borda externa e interna do arco (elipse hollow)
+  const thick = espessura;
+  const colL = Math.max(0, Math.floor((cx - rx - 1) / CELL));
+  const colR = Math.min(Math.ceil(W / CELL) - 1, Math.ceil((cx + rx + 1) / CELL));
+  const rowT = Math.max(0, Math.floor((cy - ry - thick) / CELL));
+  const rowB = Math.min(Math.ceil(H / CELL) - 1, Math.ceil(cy / CELL));
+  for (let row = rowT; row <= rowB; row++) {
+    for (let col = colL; col <= colR; col++) {
+      const px = col * CELL + PX * 0.5;
+      const py = row * CELL + PX * 0.5;
+      // Distância à elipse: só pixels NA borda do arco superior
+      const ex = (px - cx) / rx;
+      const ey = (py - cy) / ry;
+      const dist = Math.sqrt(ex * ex + ey * ey);
+      // Anel fino: entre 0.72 e 1.0 da elipse, apenas metade superior (py <= cy)
+      if (dist >= 0.35 && dist <= 1.0 && py <= cy + PX * 0.5) out.push(col, row);
+    }
+  }
+  return out;
+}
+
+// Rasteriza gota d'agua (ponta em cima, circulo em baixo)
+function rasterizarGota(cx,cy,w,h) {
+  if (h<1||w<1) return [];
+  const circR=w/2, circCY=cy+h/2-circR, tipY=cy-h/2;
+  const c0=Math.max(0,Math.floor((cx-circR)/CELL)), c1=Math.min(Math.ceil(W/CELL)-1,Math.ceil((cx+circR)/CELL));
+  const r0=Math.max(0,Math.floor(tipY/CELL)), r1=Math.min(Math.ceil(H/CELL)-1,Math.ceil((cy+h/2)/CELL));
+  const out=[];
+  for (let row=r0;row<=r1;row++) for (let col=c0;col<=c1;col++) {
+    const px=col*CELL+PX*.5, py=row*CELL+PX*.5;
+    let inside=false;
+    if      (py>=circCY) inside=(px-cx)**2+(py-circCY)**2<=circR**2;
+    else if (py>=tipY)   inside=Math.abs(px-cx)<=(py-tipY)/Math.max(circCY-tipY,.1)*circR;
+    if (inside) out.push(col,row);
+  }
+  return out;
+}
+
+// Glifo "?" — aparece na testa no modo aguardando
+const GLIFO_Q={cols:7,rows:11,data:[
+  0,0,1,1,1,0,0,  0,1,1,0,1,1,0,  0,1,0,0,0,1,0,  0,0,0,0,1,1,0,
+  0,0,0,1,1,0,0,  0,0,0,1,0,0,0,  0,0,0,1,0,0,0,  0,0,0,0,0,0,0,
+  0,0,0,0,0,0,0,  0,0,1,1,0,0,0,  0,0,1,1,0,0,0,
+]};
+
+function desenharGlifo(ctxList,glifo,cx,cy,cor,alpha) {
+  if (alpha<=.01) return;
+  const gw=glifo.cols*CELL, gh=glifo.rows*CELL, x0=cx-gw/2, y0=cy-gh/2;
+  for (const ctx of ctxList) {
+    ctx.fillStyle=css(cor,alpha);
+    for (let r=0;r<glifo.rows;r++) for (let c=0;c<glifo.cols;c++)
+      if (glifo.data[r*glifo.cols+c]) ctx.fillRect(x0+c*CELL,y0+r*CELL,PX,PX);
+  }
+}
+
+// =====================================================
+//  ANIMACOES DOS OLHOS POR MODO
+//  ct = progresso do ciclo (0->1)
+// =====================================================
+
+// NAVEGANDO — varredura esq->dir com piscadas (ciclo 3.2s)
+const CICLO_NAVEGAR=3200;
+function olhoNavegando(ct) {
+  let scaleY=1, offsetX=0;
+  if      (ct<.08) offsetX=-ease(ct/.08)*13;
+  else if (ct<.20) { offsetX=-13; scaleY=1-(ct-.08)/.12*.15; }
+  else if (ct<.23) { offsetX=-13; scaleY=1-.15-ease((ct-.20)/.03)*.80; }
+  else if (ct<.27) { offsetX=-13; scaleY=.05+ease((ct-.23)/.04)*.95; }
+  else if (ct<.46) offsetX=-13+ease((ct-.27)/.19)*24;
+  else if (ct<.56) offsetX=11;
+  else if (ct<.63) offsetX=11+ease((ct-.56)/.07)*4;
+  else if (ct<.72) { offsetX=15; scaleY=1-(ct-.63)/.09*.18; }
+  else if (ct<.75) { offsetX=15; scaleY=1-.18-ease((ct-.72)/.03)*.77; }
+  else if (ct<.79) { offsetX=15; scaleY=.05+ease((ct-.75)/.04)*.95; }
+  else if (ct<.90) offsetX=15-ease((ct-.79)/.11)*21;
+  else             offsetX=-6+ease((ct-.90)/.10)*6;
+  return {scaleY,offsetX};
+}
+
+// RETORNANDO — olhos cansados 70% altura, balanco lento (ciclo 4s)
+const CICLO_RETORNAR=4000;
+function olhoRetornando(ct) {
+  const base=.70+Math.sin(olhoMs/800)*.04;
+  let scaleY=base, offsetX=0;
+  if      (ct<.25) offsetX=-ease(ct/.25)*9;
+  else if (ct<.40) offsetX=-9;
+  else if (ct<.43) { offsetX=-9; scaleY=base-ease((ct-.40)/.03)*.60; }
+  else if (ct<.48) { offsetX=-9; scaleY=base*.40+ease((ct-.43)/.05)*base*.60; }
+  else if (ct<.72) offsetX=-9+ease((ct-.48)/.24)*18;
+  else if (ct<.85) offsetX=9;
+  else if (ct<.92) offsetX=9-ease((ct-.85)/.07)*9;
+  return {scaleY,offsetX};
+}
+
+// AGUARDANDO — olha botao esq->dir->frente, ritmo lento/rapido alternado
+const CICLO_AGUARDAR_LENTO=8000, CICLO_AGUARDAR_RAPIDO=5000;
+function olhoAguardando() {
+  const PERIODO=CICLO_AGUARDAR_LENTO+CICLO_AGUARDAR_RAPIDO;
+  const runMs=olhoMs%PERIODO, rapido=runMs>=CICLO_AGUARDAR_LENTO;
+  const ct=rapido?(runMs-CICLO_AGUARDAR_LENTO)/CICLO_AGUARDAR_RAPIDO:runMs/CICLO_AGUARDAR_LENTO;
+  const [SQNT,OX_L,OX_R,OY_DN]=[.62,-20,20,26];
+  let scaleYL=1, scaleYR=1, offsetX=0, offsetY=0;
+  if      (ct<.10) { const p=ease(ct/.10); offsetX=OX_L*p; offsetY=OY_DN*p; scaleYL=scaleYR=1-(1-SQNT)*p; }
+  else if (ct<.35) { offsetX=OX_L+Math.sin(olhoMs/900)*1.5; offsetY=OY_DN; scaleYL=scaleYR=SQNT; }
+  else if (ct<.48) { const p=ease((ct-.35)/.13); offsetX=OX_L+(OX_R-OX_L)*p; offsetY=OY_DN; scaleYL=scaleYR=SQNT; }
+  else if (ct<.72) { offsetX=OX_R+Math.sin(olhoMs/700)*1.5; offsetY=OY_DN; scaleYL=scaleYR=SQNT; }
+  else if (ct<.80) { const p=ease((ct-.72)/.08); offsetX=OX_R*(1-p); offsetY=OY_DN*(1-p); scaleYL=scaleYR=SQNT+(1-SQNT)*p; }
+  else if (ct<.88) { offsetX=0; offsetY=0; scaleYL=scaleYR=1; }
+  else if (ct<.91) scaleYL=scaleYR=1-ease((ct-.88)/.03)*.93;
+  else if (ct<.95) scaleYL=scaleYR=.07+ease((ct-.91)/.04)*.93;
+  else             scaleYL=scaleYR=1;
+  return {scaleYL,scaleYR,offsetX,offsetY};
+}
+
+// SURPRESO — olhos esticam, piscam 3x, ficam arregalados (ciclo 2.5s)
+const CICLO_SURPRESO=2500;
+function olhoSurpreso(ct) {
+  let scaleY=1, wMod=0, hAdd=0;
+  if      (ct<.12) { const p=ease(ct/.12); scaleY=.05+p*1.45; wMod=p*10; hAdd=p*18; }
+  else if (ct<.28) { scaleY=1.50; wMod=10; hAdd=18; }
+  else if (ct<.33) { scaleY=1.50-ease((ct-.28)/.05)*1.42; wMod=10; hAdd=18; }
+  else if (ct<.39) { scaleY=.08+ease((ct-.33)/.06)*1.42; wMod=10; hAdd=18; }
+  else if (ct<.43) { scaleY=1.50-ease((ct-.39)/.04)*1.42; wMod=10; hAdd=18; }
+  else if (ct<.49) { scaleY=.08+ease((ct-.43)/.06)*1.42; wMod=10; hAdd=18; }
+  else if (ct<.53) { scaleY=1.50-ease((ct-.49)/.04)*1.42; wMod=10; hAdd=18; }
+  else if (ct<.60) { scaleY=.08+ease((ct-.53)/.07)*1.42; wMod=10; hAdd=18; }
+  else if (ct<.82) { scaleY=1.50; wMod=10; hAdd=18; }
+  else             { const p=ease((ct-.82)/.18); scaleY=1.50-p*.50; wMod=10*(1-p); hAdd=18*(1-p); }
+  return {scaleY,offsetX:0,wMod,hAdd};
+}
+
+// FELIZ — piscadas rapidas (ciclo 0.7s)
+function olhoFeliz(t) {
+  const ft=(t%700)/700, p=ft<.18?ft/.18:ft<.38?1-(ft-.18)/.20:0;
+  return {scaleY:1-p*.88,offsetX:0};
+}
+
+// OBSTACULO — olhos arregalados tremendo de susto
+function olhoObstaculo() {
+  return {scaleY:1.25+Math.sin(olhoMs/180)*.08, offsetX:Math.sin(olhoMs/55)*6};
+}
+
+// ERRO — olhos dessincronizados girando em orbita (tontura)
+function olhoErro() {
+  const ctL=(olhoMs%1100)/1100, ctR=(olhoMs%1700)/1700;
+  const scaleYL=ctL<.15?1-ease(ctL/.15)*.92:ctL<.35?.08+ease((ctL-.15)/.20)*.92:1;
+  const scaleYR=ctR<.15?1-ease(ctR/.15)*.92:ctR<.35?.08+ease((ctR-.15)/.20)*.92:1;
+  const oR=18, spinL=olhoMs/260, spinR=olhoMs/380;
+  return {
+    scaleYL,scaleYR,
+    oxL:Math.cos(spinL)*oR+Math.sin(olhoMs/55)*5, oyL:Math.sin(spinL)*oR*.70,
+    oxR:Math.cos(spinR+Math.PI)*oR+Math.sin(olhoMs/38)*4, oyR:Math.sin(spinR+Math.PI)*oR*.70,
+  };
+}
+// DORMINDO — olhos quase fechados, tratado diretamente no render()
+
+// INTERAGINDO — scan estilo navegando + wink olho DIREITO + meia-lua longa
+//
+// Ciclo 5500ms:
+//   0.000–0.436  (2400ms) scan esq → dir → centro
+//   0.436–0.509  ( 400ms) fecha olho direito devagar
+//   0.509–0.618  ( 600ms) PAUSA com olho ~35% aberto (visível, mas claramente semicerrado)
+//   0.618–0.691  ( 400ms) abre olho direito devagar
+//   0.691–0.764  ( 400ms) transição → meia-lua
+//   0.764–0.982  (1200ms) meia-lua ^^ profunda
+//   0.982–1.000  ( 100ms) reabre
+const CICLO_INTERAGINDO = 5900;
+function olhoInteragindo(ct) {
+
+  // ── SCAN (0 → 0.436) ──────────────────────────────────────────
+  if (ct < 0.436) {
+    const sc = ct / 0.436;
+    let offsetX = 0;
+    if      (sc < 0.10) offsetX = ease(sc / 0.10) * (-14);
+    else if (sc < 0.32) offsetX = -14;
+    else if (sc < 0.55) offsetX = -14 + ease((sc - 0.32) / 0.23) * 28;
+    else if (sc < 0.76) offsetX = 14;
+    else                offsetX = 14 - ease((sc - 0.76) / 0.24) * 14;
+    return { scaleYL: 1.0, scaleYR: 1.0, offsetX };
+  }
+
+  // ── WINK DIREITO — fecha devagar (0.436 → 0.509) ──────────────
+  // fecha de 1.0 até 0.35 — para num ponto claramente visível
+  if (ct < 0.509) {
+    const sc = ease((ct - 0.436) / 0.073);
+    return { scaleYL: 1.0 - sc * 0.25, scaleYR: 1.0 - sc * 0.65, offsetX: 0 };
+  }
+
+  // ── WINK DIREITO — PARADO em 0.35 por ~600ms (0.509 → 0.618) ──
+  if (ct < 0.618) {
+    return { scaleYL: 0.75, scaleYR: 0.35, offsetX: 0, winkLua: true };
+  }
+
+  // ── WINK DIREITO — abre devagar (0.618 → 0.691) ───────────────
+  if (ct < 0.6441) {
+    const sc = ease((ct - 0.618) / 0.0261);
+    return { scaleYL: 0.75 + sc * 0.25, scaleYR: 0.35 + sc * 0.65, offsetX: 0 };
+  }
+
+  // ── TRANSIÇÃO → meia-lua (0.691 → 0.764) ─────────────────────
+  if (ct < 0.7119) { return { scaleYL: 1.0, scaleYR: 1.0, offsetX: 0 }; }
+
+  // ── SORRINDO — transicao (0.7119 → 0.7797) ───────────────────
+  if (ct < 0.7797) {
+    const sc = ease((ct - 0.7119) / 0.0678);
+    const sy = 1.0 - sc * 0.95; // 1.0 → 0.05
+    return { scaleYL: Math.max(0.05, sy), scaleYR: Math.max(0.05, sy), offsetX: 0, meiaLuaT: sc };
+  }
+
+  // ── MEIA-LUA ^^ (0.764 → 0.982) ──────────────────────────────
+  // scaleY fixo em 0.05 — sem pulso, sem ambiguidade: é meia-lua
+  if (ct < 0.9797) {
+    return { scaleYL: 0.05, scaleYR: 0.05, offsetX: 0, offsetY: -6, meiaLua: true };
+  }
+
+  // ── REABRE (0.982 → 1.000) ────────────────────────────────────
+  const sc = ease((ct - 0.9797) / 0.0203);
+  return { scaleYL: 0.05 + sc * 0.95, scaleYR: 0.05 + sc * 0.95, offsetX: 0, offsetY: -6 * (1 - sc), meiaLuaT: 1 - sc };
+}
+
+// PISCANDO (pose selfie especial) — fecha o olho direito devagar, tipo charme
+// Ciclo de 1.8s: olho dir fecha -> abre -> fica aberto -> repete
+const CICLO_PISCANDO=1800;
+function olhoPiscando(ct) {
+  const scaleYL=1.10+Math.sin(olhoMs/900)*.05; // olho esq sempre aberto e maior
+  let scaleYR;
+  if      (ct<.15) scaleYR=1.10-ease(ct/.15)*.98;        // fecha devagar
+  else if (ct<.30) scaleYR=.12+ease((ct-.15)/.15)*.98;   // abre
+  else             scaleYR=1.10+Math.sin(olhoMs/700)*.04; // fica aberto
+  return {scaleYL,scaleYR,offsetX:-4}; // levemente para a esquerda (pose)
+}
+
+// =====================================================
+//  ZZZs FLUTUANTES (modo dormindo)
+// =====================================================
+
+const ZZZ_GLIFO={cols:5,rows:5,data:[1,1,1,1,1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,1,1,1,1,1]};
+const ZZZ_Y_INI=205, ZZZ_Y_FIM=35;
+const ZZZ_CICLO=(ZZZ_Y_INI-ZZZ_Y_FIM)/ZZZ_VELOCIDADE*1000;
+
+let zzzOffset=0, zzzPausado=false, zzzFade=1.0;
+const ZZZ_FADE_OUT_VEL=1.8, ZZZ_FADE_IN_VEL=0.7;
+
+function zzzAlpha(y) {
+  const F=40;
+  if (y<ZZZ_Y_FIM+F) return Math.max(0,(y-ZZZ_Y_FIM)/F);
+  if (y>ZZZ_Y_INI-F) return Math.max(0,(ZZZ_Y_INI-y)/F);
+  return 1;
+}
+
+function avancarZZZ(dt) {
+  const olhoAberto=lookFase!=='idle'&&lookAlvo;
+  if (olhoAberto) { zzzFade=Math.max(0,zzzFade-ZZZ_FADE_OUT_VEL*dt/1000); zzzPausado=zzzFade<=0; }
+  else            { zzzFade=Math.min(1,zzzFade+ZZZ_FADE_IN_VEL*dt/1000);  zzzPausado=false; }
+  if (!zzzPausado) zzzOffset+=dt;
+}
+
+function desenharZZZ() {
+  if (modoAtual!=='dormindo'||zzzFade<.01||eggFase==='playing') return;
+  const colStr=`${ZZZ_COR[0]},${ZZZ_COR[1]},${ZZZ_COR[2]}`;
+  for (const slot of ZZZ_SLOTS) {
+    const cicloMs=(zzzOffset+slot.phase*ZZZ_CICLO)%ZZZ_CICLO;
+    const y=ZZZ_Y_INI-(cicloMs/ZZZ_CICLO)*(ZZZ_Y_INI-ZZZ_Y_FIM);
+    const posAlpha=zzzAlpha(y); if (posAlpha<.02) continue;
+    const sway=Math.sin(cicloMs/480+slot.phase*4.2)*7+Math.sin(cicloMs/200+slot.phase*7.7)*2;
+    const jitterY=Math.sin(cicloMs/320+slot.phase*3.1)*2;
+    const rot=Math.sin(cicloMs/700+slot.phase*2.5)*(Math.PI/9);
+    const alpha=posAlpha*zzzFade;
+    const cellS=CELL*slot.scale, pxS=PX*slot.scale;
+    const gw=ZZZ_GLIFO.cols*cellS, gh=ZZZ_GLIFO.rows*cellS;
+    const centerY=y+jitterY, cx=slot.xBase+sway, aSoft=alpha*.85;
+    function stamp(ctx,a) {
+      ctx.save(); ctx.translate(cx,centerY); ctx.rotate(rot); ctx.translate(-gw/2,-gh/2);
+      ctx.fillStyle=`rgba(${colStr},${a})`;
+      for (let r=0;r<ZZZ_GLIFO.rows;r++) for (let c=0;c<ZZZ_GLIFO.cols;c++)
+        if (ZZZ_GLIFO.data[r*ZZZ_GLIFO.cols+c]) ctx.fillRect(c*cellS,r*cellS,pxS,pxS);
+      ctx.restore();
+    }
+    stamp(softCtx,aSoft); stamp(softCtx,aSoft); stamp(softCtx,aSoft);
+    stamp(hardCtx,aSoft); stamp(hardCtx,aSoft);
+    stamp(sharpCtx,alpha);
+  }
+}
+
+// =====================================================
+//  CORACAO FLUTUANTE (modos feliz e interagindo)
+// =====================================================
+
+const CORACAO_GLIFO={cols:9,rows:7,data:[
+  0,1,1,0,0,0,1,1,0,  1,1,1,1,0,1,1,1,1,  1,1,1,1,1,1,1,1,1,
+  1,1,1,1,1,1,1,1,1,  0,1,1,1,1,1,1,1,0,  0,0,1,1,1,1,1,0,0,
+  0,0,0,1,1,1,0,0,0,
+]};
+const CORACAO_Y_INI=125, CORACAO_Y_FIM=8, CORACAO_FADE_PX=20;
+const CORACAO_CICLO=(CORACAO_Y_INI-CORACAO_Y_FIM)/CORACAO_VELOCIDADE*1000;
+const CORACAO_FADE_OUT_VEL=9999;
+
+let coracaoOffset=0, coracaoVisivel=0;
+
+function desenharCoracao(dt) {
+  // Ativo nos modos feliz e interagindo
+  const ativo=modoAtual==='feliz';
+  if (ativo) { coracaoVisivel=Math.min(1,coracaoVisivel+1.2*dt/1000); coracaoOffset+=dt; }
+  else       { coracaoVisivel=Math.max(0,coracaoVisivel-CORACAO_FADE_OUT_VEL*dt/1000); coracaoOffset+=dt*.3; }
+  if (coracaoVisivel<.01) return;
+  const cicloMs=coracaoOffset%CORACAO_CICLO;
+  const y=CORACAO_Y_INI-(cicloMs/CORACAO_CICLO)*(CORACAO_Y_INI-CORACAO_Y_FIM);
+  let posAlpha=1;
+  if      (y>CORACAO_Y_INI-CORACAO_FADE_PX) posAlpha=Math.max(0,(CORACAO_Y_INI-y)/CORACAO_FADE_PX);
+  else if (y<CORACAO_Y_FIM+CORACAO_FADE_PX) posAlpha=Math.max(0,(y-CORACAO_Y_FIM)/CORACAO_FADE_PX);
+  const alpha=posAlpha*coracaoVisivel; if (alpha<.02) return;
+  // Batida dupla do coracao (ciclo 1.1s)
+  const bc=performance.now()%1100;
+  let beat;
+  if      (bc<120) beat=1+ease(bc/120)*.28;
+  else if (bc<220) beat=1+ease(1-(bc-120)/100)*.28;
+  else if (bc<330) beat=1+ease((bc-220)/110)*.18;
+  else if (bc<430) beat=1+ease(1-(bc-330)/100)*.18;
+  else             beat=1;
+  const sway=Math.sin(cicloMs/500)*8+Math.sin(cicloMs/190)*2.5;
+  const cx=175+sway, sc=beat*1.1;
+  const gw=CORACAO_GLIFO.cols*CELL*sc, gh=CORACAO_GLIFO.rows*CELL*sc;
+  const colStr=`${CORACAO_COR[0]},${CORACAO_COR[1]},${CORACAO_COR[2]}`;
+  function stampCoracao(ctx,a) {
+    ctx.save(); ctx.translate(cx,y); ctx.translate(-gw/2,-gh/2);
+    ctx.fillStyle=`rgba(${colStr},${a})`;
+    for (let r=0;r<CORACAO_GLIFO.rows;r++) for (let c=0;c<CORACAO_GLIFO.cols;c++)
+      if (CORACAO_GLIFO.data[r*CORACAO_GLIFO.cols+c]) ctx.fillRect(c*CELL*sc,r*CELL*sc,PX*sc,PX*sc);
+    ctx.restore();
+  }
+  stampCoracao(softCtx,alpha*.85); stampCoracao(softCtx,alpha*.85); stampCoracao(softCtx,alpha*.85);
+  stampCoracao(hardCtx,alpha*.85); stampCoracao(hardCtx,alpha*.85);
+  stampCoracao(sharpCtx,alpha);
+}
+
+// =====================================================
+//  GOTAS DE SUOR (modo retornando)
+// =====================================================
+
+const GOTA_W=16, GOTA_H=28, GOTA_Y_INI=62, GOTA_Y_FIM=175;
+const GOTA_FADE_IN=18, GOTA_FADE_OUT=30;
+let gota1Y=GOTA_Y_INI, gota2Y=GOTA_Y_INI+(GOTA_Y_FIM-GOTA_Y_INI)*.58;
+
+function alphaGota(y) {
+  if (y<GOTA_Y_INI+GOTA_FADE_IN)  return Math.max(0,(y-GOTA_Y_INI)/GOTA_FADE_IN);
+  if (y>GOTA_Y_FIM-GOTA_FADE_OUT) return Math.max(0,1-(y-(GOTA_Y_FIM-GOTA_FADE_OUT))/GOTA_FADE_OUT);
+  return 1;
+}
+function avancarGotas(dt) {
+  const v=GOTA_VELOCIDADE*dt/1000;
+  gota1Y+=v; if (gota1Y>GOTA_Y_FIM+GOTA_H) gota1Y=GOTA_Y_INI;
+  gota2Y+=v; if (gota2Y>GOTA_Y_FIM+GOTA_H) gota2Y=GOTA_Y_INI;
+}
+function resetarGotas() { gota1Y=GOTA_Y_INI; gota2Y=GOTA_Y_INI+(GOTA_Y_FIM-GOTA_Y_INI)*.58; }
+function desenharGota(ctx,cor,alpha,x,y) {
+  if (alpha<=.01) return;
+  const arr=rasterizarGota(x,y,GOTA_W,GOTA_H);
+  ctx.fillStyle=css(cor,alpha);
+  for (let i=0;i<arr.length;i+=2) ctx.fillRect(arr[i]*CELL,arr[i+1]*CELL,PX,PX);
+}
+
+// =====================================================
+//  BORDA ANIMADA — cada modo tem seu padrao de luz
+// =====================================================
+
+function desenharBordaAnimada(softC,hardC,sharpC,cor,ts) {
+  const t=ts/1000;
+  let fn;
+  if (modoAtual==='navegando') {
+    const h1=(t*.55)%1, h2=(h1+.5)%1, TAIL=.10;
+    fn=pt=>{ let d1=h1-pt; if(d1<0)d1+=1; let d2=h2-pt; if(d2<0)d2+=1; return .45+Math.max(d1<TAIL?(1-d1/TAIL)*.9:0,d2<TAIL?(1-d2/TAIL)*.9:0)*.8; };
+  } else if (modoAtual==='retornando') {
+    const b=.35+.2*Math.sin(t*.9);
+    fn=pt=>b+Math.sin((pt+t*.08)*Math.PI*2)*.08;
+  } else if (modoAtual==='aguardando') {
+    // Magnético: dois polos opostos correm pela borda — usa ts (ms absoluto)
+    const pA=(ts*0.00018)%1, pB=(pA+0.5)%1, C=0.18;
+    fn=pt=>{
+      let dA=Math.abs(pt-pA); if(dA>.5) dA=1-dA;
+      let dB=Math.abs(pt-pB); if(dB>.5) dB=1-dB;
+      return 0.06+Math.max(dA<C?ease(1-dA/C):0,dB<C?ease(1-dB/C):0)*0.94;
+    };
+  } else if (modoAtual==='surpreso') {
+    fn=()=>.7+.3*Math.abs(Math.sin(t*8));
+  } else if (modoAtual==='feliz') {
+    const TAIL=.07;
+    fn=pt=>{ let best=0; for(let k=0;k<4;k++){const head=((t*1.1)+k*.25)%1;let d=head-pt;if(d<0)d+=1;if(d<TAIL)best=Math.max(best,1-d/TAIL);} return .35+best; };
+  } else if (modoAtual==='obstaculo') {
+    const strobe=Math.round(t*6)%2;
+    fn=pt=>{ const top=pt>.62||pt<.12; return (strobe===0?top:!top)?1.0:.15; };
+  } else if (modoAtual==='erro') {
+    // Noise Errático: 24 segmentos piscam de forma independente
+    const NSEGS=24;
+    for(const p of BORDA_SORTED){
+      const seg=Math.floor(p.t*NSEGS);
+      const seed=Math.sin(seg*127.1+Math.floor(t*3.7)*311.7)*43758.5;
+      const rand=seed-Math.floor(seed);
+      if(rand<.38) continue;
+      const flicker=.5+.5*Math.sin(t*28.3+seg*7.1);
+      const v=rand*.55+flicker*.45;
+      softCtx.fillStyle=`rgba(${rgbAtual[0]},${rgbAtual[1]},${rgbAtual[2]},${(v*.55).toFixed(2)})`; softCtx.fillRect(p.c*CELL,p.r*CELL,PX,PX); softCtx.fillRect(p.c*CELL,p.r*CELL,PX,PX); softCtx.fillRect(p.c*CELL,p.r*CELL,PX,PX);
+      hardCtx.fillStyle=`rgba(${rgbAtual[0]},${rgbAtual[1]},${rgbAtual[2]},${(v*.72).toFixed(2)})`; hardCtx.fillRect(p.c*CELL,p.r*CELL,PX,PX); hardCtx.fillRect(p.c*CELL,p.r*CELL,PX,PX);
+      sharpCtx.fillStyle=`rgba(${rgbAtual[0]},${rgbAtual[1]},${rgbAtual[2]},${v.toFixed(2)})`; sharpCtx.fillRect(p.c*CELL,p.r*CELL,PX,PX);
+    }
+    // Borda noise errático não usa fn — retorna early antes do bloco genérico
+    fn=null;
+  } else if (modoAtual==='dormindo') {
+    // Respiração: borda dilata e contrai lentamente, minimo 0.35
+    const CICLO=4200, fase=(ts%CICLO)/CICLO;
+    let env;
+    if(fase<0.32)      env=ease(fase/0.32);
+    else if(fase<0.42) env=1;
+    else if(fase<0.87) env=ease(1-(fase-0.42)/0.45);
+    else               env=0;
+    fn=pt=>{ const pele=Math.sin(pt*Math.PI*8+t*0.3)*0.03; return Math.min(1,0.18+env*(0.38+pele)); };
+  } else if (modoAtual==='interagindo') {
+    // Cristal: facetas com frequencias unicas pulsam na cor do modo
+    fn=pt=>{
+      let b=0.08;
+      for(const f of bordaFacetas){
+        let d=Math.abs(pt-f.centro); if(d>.5) d=1-d;
+        if(d<f.largura) b=Math.max(b,f.base+(.5+.5*Math.sin(t*f.vel+f.fase))*ease(1-d/f.largura)*0.92);
+      }
+      return b;
+    };
+  } else if (modoAtual==='selfie') {
+    // Cristal — igual ao interagindo
+    fn=pt=>{
+      let b=0.08;
+      for(const f of bordaFacetas){
+        let d=Math.abs(pt-f.centro); if(d>.5) d=1-d;
+        if(d<f.largura) b=Math.max(b,f.base+(.5+.5*Math.sin(t*f.vel+f.fase))*ease(1-d/f.largura)*0.92);
+      }
+      return b;
+    };
+  } else if (modoAtual==='limpeza') {
+    // Pulso suave tipo "bolha respirando" — mais rapido que dormindo
+    const CICLO=3000, fase=(ts%CICLO)/CICLO;
+    let env;
+    if (fase<0.4)      env=fase/0.4;
+    else if (fase<0.5)  env=1;
+    else                env=1-(fase-0.5)/0.5;
+    fn=pt=>{ const pele=Math.sin(pt*Math.PI*8+t*0.4)*0.04; return Math.min(1,0.25+env*(0.55+pele)); };
+  } else {
+    fn=()=>1;
+  }
+
+  if (!fn) return;
+  for (let i=0;i<BORDA_LEN;i++) {
+    const {c,r,t:pt}=BORDA_SORTED[i];
+    const b=Math.max(0,Math.min(1,fn(pt))); if (b<.02) continue;
+    const px=c*CELL, py=r*CELL;
+    softC.fillStyle=css(cor,b); softC.fillRect(px,py,PX,PX); softC.fillRect(px,py,PX,PX); softC.fillRect(px,py,PX,PX);
+    hardC.fillStyle=css(cor,b); hardC.fillRect(px,py,PX,PX); hardC.fillRect(px,py,PX,PX);
+    sharpC.fillStyle=css(cor,b); sharpC.fillRect(px,py,PX,PX);
+  }
+}
+
+// =====================================================
+//  EASTER EGG
+//  Segurar toque no robo por 3s no modo dormindo.
+// =====================================================
+
+let holdTimer=0, holdAtivo=false, eggFase='idle', eggMs=0;
+
+function iniciarHold() { if (modoAtual!=='dormindo'||eggFase==='playing') return; holdAtivo=true; holdTimer=0; }
+function encerrarHold() { holdAtivo=false; holdTimer=0; }
+
+function iniciarEasterEgg() {
+  eggFase='playing'; eggMs=0;
+  setTimeout(()=>wrapper.style.transition='transform 0.10s ease-in-out',1400);
+  [0,-20,20,-15,15,-8,8,0].forEach((x,i)=>
+    setTimeout(()=>{ wrapper.style.transform=`translateX(${x}px) scale(1)`; },1400+i*110));
+  setTimeout(()=>{ wrapper.style.transform=''; wrapper.style.transition=''; },2200);
+  setTimeout(()=>{ eggFase='idle'; setMode('dormindo'); },EASTER_DURACAO);
+}
+
+function tickEasterEgg(dt) { if (eggFase==='playing') eggMs+=dt; }
+
+function getEggOlhoEscala() {
+  if (eggFase!=='playing') return null;
+  const t=eggMs;
+  if (t<350)  { const p=Math.min(1,t/200); return {scL:.08+ease(p)*.92,scR:.08+ease(p)*.92,oxL:0,oxR:0}; }
+  if (t<800)  { const p=ease(Math.min(1,(t-350)/220)),q=t>570?ease(Math.min(1,(t-570)/230)):0,ox=p*16-q*16; return {scL:1,scR:1,oxL:ox,oxR:-ox}; }
+  if (t<1400) { const wt=(t-800)%400,left=Math.floor((t-800)/400)%2===0,wp=wt<100?wt/100:1-(wt-100)/100,ws=1-ease(wp)*.92; return {scL:left?ws:1,scR:!left?ws:1,oxL:0,oxR:0}; }
+  if (t<2200) return {scL:1.12,scR:1.12,oxL:0,oxR:0};
+  if (t<2600) { const p=ease(Math.min(1,(t-2200)/200)),q=t>2400?ease(Math.min(1,(t-2400)/200)):0; return {scL:1,scR:1-p*.92+q*.92,oxL:0,oxR:0}; }
+  // Sequencia de piscadas finais
+  const d=t-2600;
+  const seg=(s,e,a,b)=>a+(b-a)*ease(Math.max(0,Math.min(1,(d-s)/(e-s))));
+  let sc;
+  if      (d< 700) sc=seg(   0, 700,1.00,.06); else if (d< 950) sc=seg( 700, 950,.06,1.10);
+  else if (d<1100) sc=seg( 950,1100,1.10,1.00); else if (d<1700) sc=seg(1100,1700,1.00,.04);
+  else if (d<1980) sc=seg(1700,1980,.04,.90);   else if (d<2180) sc=seg(1980,2180,.90,.04);
+  else if (d<2700) sc=seg(2180,2700,.04,.04);   else if (d<2900) sc=seg(2700,2900,.04,.40);
+  else if (d<3150) sc=seg(2900,3150,.40,.04);   else if (d<3550) sc=seg(3150,3550,.04,.04);
+  else if (d<3750) sc=seg(3550,3750,.04,.15);   else if (d<4050) sc=seg(3750,4050,.15,.04);
+  else if (d<5800) sc=seg(4050,5800,.04,.08);   else sc=.08;
+  return {scL:sc,scR:sc,oxL:0,oxR:0};
+}
+
+// =====================================================
+//  LOOK-AT — robo olha para onde o usuario tocou
+// =====================================================
+
+const LOOK_DURACAO=2200, LOOK_IN=180, LOOK_OUT=500, LOOK_MAX=13;
+let lookAlvo=null, lookFase='idle', lookTimer=0, lookOX=0, lookOY=0;
+
+function handleInteraction(clientX,clientY) {
+  if (modoAtual==='erro') {
+    lookAlvo={nx:-(Math.random()*2-1)*(.7+Math.random()*.6),ny:(Math.random()*2-1)*(.5+Math.random()*.8)};
+    lookFase='in'; lookTimer=0; return;
+  }
+  const rect=document.getElementById('sharpCanvas').getBoundingClientRect();
+  lookAlvo={
+    nx:Math.max(-1,Math.min(1,(clientX-rect.left-rect.width/2)/180)),
+    ny:Math.max(-1,Math.min(1,(clientY-rect.top-rect.height/2)/220)),
+  };
+  lookFase='in'; lookTimer=0;
+}
+
+// =====================================================
+//  MODO LIMPEZA — bolhas + poeira + sparkles (interativo)
+//  Adaptado do prototipo isolado. Reusa rasterizarOlho/drawGlow/css
+//  ja existentes neste arquivo. Todo o estado usa sufixo "Limpeza"
+//  para nao colidir com nada dos outros modos.
+// =====================================================
+
+const LIMPEZA_COR        = [120, 200, 255]; // azul-sabao
+const LIMPEZA_COR_BRILHO = [225, 245, 255]; // quase branco
+
+let olhoLimpezaMs=0;
+let limpezaOlharAlvo=null, limpezaOlharAlvoT=0;
+let limpezaOlharAtualX, limpezaOlharAtualY;
+const LIMPEZA_OLHAR_DURACAO=1600;
+
+let limpezaPiscadaT=-1, limpezaPiscadaIntensidade=1;
+const LIMPEZA_PISCADA_DUR=780;
+const LIMPEZA_RAIO_NORMAL_MAX=22;
+const LIMPEZA_RAIO_TELA_CHEIA=Math.hypot(W,H)*0.62;
+
+function limpezaOlharPara(x,y) { limpezaOlharAlvo={x,y}; limpezaOlharAlvoT=0; }
+
+function limpezaDispararPiscada(raioEstouro=LIMPEZA_RAIO_NORMAL_MAX) {
+  const t=(raioEstouro-LIMPEZA_RAIO_NORMAL_MAX)/(LIMPEZA_RAIO_TELA_CHEIA-LIMPEZA_RAIO_NORMAL_MAX);
+  limpezaPiscadaIntensidade=Math.max(0,Math.min(1,t));
+  limpezaPiscadaT=0;
+}
+
+function olhoLimpezaVarredura() {
+  const ft=(olhoLimpezaMs%2400)/2400;
+  const scaleY=0.55+Math.sin(olhoLimpezaMs/260)*.05;
+  const offsetX=Math.sin(ft*Math.PI*2)*16;
+  return {scaleY,offsetX};
+}
+
+const LIMPEZA_OLHOS_CX=(OLHO_ESQ_X+OLHO_DIR_X)/2, LIMPEZA_OLHOS_CY=OLHO_Y;
+const LIMPEZA_OLHAR_LIMITE_X=17, LIMPEZA_OLHAR_LIMITE_Y=20;
+
+function desenharOlhosLimpeza(dt) {
+  olhoLimpezaMs+=dt;
+  let offsetX, offsetY, scaleY;
+
+  // Bolha em foco: a que esta sendo segurada, ou a primeira crescendo sozinha
+  let bolhaFoco=bolhaLimpezaPresa;
+  if (!bolhaFoco) {
+    for (const b of bolhasLimpeza) { if (b.crescendoSozinha && !b.estourando) { bolhaFoco=b; break; } }
+  }
+
+  if (bolhaFoco) {
+    const dx=bolhaFoco.x-LIMPEZA_OLHOS_CX, dy=bolhaFoco.y-LIMPEZA_OLHOS_CY;
+    const d=Math.hypot(dx,dy)||1;
+    const alvoOffX=(dx/d)*Math.min(LIMPEZA_OLHAR_LIMITE_X,Math.abs(dx)*0.35);
+    const alvoOffY=(dy/d)*Math.min(LIMPEZA_OLHAR_LIMITE_Y,Math.abs(dy)*0.35);
+    limpezaOlharAtualX=(limpezaOlharAtualX===undefined?alvoOffX:limpezaOlharAtualX)+(alvoOffX-(limpezaOlharAtualX||0))*Math.min(1,dt/140);
+    limpezaOlharAtualY=(limpezaOlharAtualY===undefined?alvoOffY:limpezaOlharAtualY)+(alvoOffY-(limpezaOlharAtualY||0))*Math.min(1,dt/140);
+    offsetX=limpezaOlharAtualX; offsetY=limpezaOlharAtualY;
+    scaleY=0.55+Math.sin(olhoLimpezaMs/260)*.03;
+    limpezaOlharAlvo=null;
+  } else if (limpezaOlharAlvo) {
+    limpezaOlharAlvoT+=dt;
+    const dx=limpezaOlharAlvo.x-LIMPEZA_OLHOS_CX, dy=limpezaOlharAlvo.y-LIMPEZA_OLHOS_CY;
+    const d=Math.hypot(dx,dy)||1;
+    const alvoOffX=(dx/d)*Math.min(LIMPEZA_OLHAR_LIMITE_X,Math.abs(dx)*0.35);
+    const alvoOffY=(dy/d)*Math.min(LIMPEZA_OLHAR_LIMITE_Y,Math.abs(dy)*0.35);
+    limpezaOlharAtualX=(limpezaOlharAtualX===undefined?alvoOffX:limpezaOlharAtualX)+(alvoOffX-(limpezaOlharAtualX||0))*Math.min(1,dt/140);
+    limpezaOlharAtualY=(limpezaOlharAtualY===undefined?alvoOffY:limpezaOlharAtualY)+(alvoOffY-(limpezaOlharAtualY||0))*Math.min(1,dt/140);
+    offsetX=limpezaOlharAtualX; offsetY=limpezaOlharAtualY;
+    scaleY=0.55+Math.sin(olhoLimpezaMs/260)*.03;
+    if (limpezaOlharAlvoT>LIMPEZA_OLHAR_DURACAO) limpezaOlharAlvo=null;
+  } else {
+    const s=olhoLimpezaVarredura();
+    offsetX=s.offsetX; offsetY=0; scaleY=s.scaleY;
+    limpezaOlharAtualX=offsetX; limpezaOlharAtualY=0;
+  }
+
+  let reacaoMul=1;
+  if (bolhaFoco) reacaoMul=0.78;
+
+  let tremorOffX=0;
+  if (limpezaPiscadaT>=0) {
+    limpezaPiscadaT+=dt;
+    const p=limpezaPiscadaT/LIMPEZA_PISCADA_DUR;
+    if (p>=1) { limpezaPiscadaT=-1; }
+    else if (p<0.45) {
+      const susto=p/0.45;
+      reacaoMul=Math.max(reacaoMul,1+susto*0.95*limpezaPiscadaIntensidade);
+      tremorOffX=Math.sin(limpezaPiscadaT/14)*(1-susto*0.2)*12*limpezaPiscadaIntensidade;
+    } else if (p<0.75) {
+      const f=(p-0.45)/0.30;
+      const fechoMax=0.35+0.86*limpezaPiscadaIntensidade;
+      reacaoMul=1-f*fechoMax;
+    } else {
+      const r=(p-0.75)/0.25;
+      const fechoMax=0.35+0.86*limpezaPiscadaIntensidade;
+      const pisoFechado=1-fechoMax;
+      reacaoMul=pisoFechado+r*(1-pisoFechado);
+    }
+  }
+
+  const eW=OLHO_W, eH=Math.max(2,OLHO_H*scaleY*reacaoMul);
+  const lOlho=rasterizarOlho(OLHO_ESQ_X+offsetX+tremorOffX, OLHO_Y+offsetY, eW, eH, OLHO_R);
+  const rOlho=rasterizarOlho(OLHO_DIR_X+offsetX+tremorOffX, OLHO_Y+offsetY, eW, eH, OLHO_R);
+  drawGlow(lOlho,LIMPEZA_COR,1);
+  drawGlow(rOlho,LIMPEZA_COR,1);
+}
+
+// ── Bolhas: sobem, esticam ao subir / achatam perto do fim, ganham
+// reflexo especular, estouram em particulas com gravidade real.
+let bolhasLimpeza=[], particulasLimpeza=[];
+let bolhaLimpezaSpawnT=0, bolhaLimpezaPresa=null;
+let limpezaEspontaneaSpawnT=0, limpezaProximaEspontaneaEm=3000+Math.random()*4000;
+
+function resetarLimpeza() {
+  bolhasLimpeza=[]; particulasLimpeza=[]; bolhaLimpezaSpawnT=0; bolhaLimpezaPresa=null;
+  limpezaEspontaneaSpawnT=0; limpezaProximaEspontaneaEm=3000+Math.random()*4000;
+  poeiraLimpeza=null; sparklesLimpeza=[]; sparkleLimpezaSpawnT=0;
+  limpezaOlharAlvo=null; limpezaPiscadaT=-1;
+}
+
+function novaBolhaLimpeza(overrides={}) {
+  return Object.assign({
+    x:60+Math.random()*230, y:340+Math.random()*20,
+    raio:8+Math.random()*14, vy:-(14+Math.random()*20),
+    wobbleFase:Math.random()*Math.PI*2, wobbleVel:0.6+Math.random()*0.5,
+    brilhoAng:Math.random()*Math.PI*2, brilhoVel:(Math.random()<0.5?-1:1)*(0.6+Math.random()*0.9),
+    vida:0, vidaMax:3400+Math.random()*2000,
+    estourando:false, estourT:0, estourDur:260,
+    scaleX:1, scaleY:1, presa:false,
+    espontanea:false, raioAlvo:0,
+  }, overrides);
+}
+
+function estourarBolhaLimpeza(b,n=7) {
+  b.estourando=true; b.estourT=0;
+  const escala=Math.max(1,b.raio/16);
+  const nFinal=Math.min(55,Math.round(n*escala*0.65));
+  for (let i=0;i<nFinal;i++) {
+    const ang=(i/nFinal)*Math.PI*2+Math.random()*0.4, spd=(25+Math.random()*45)*Math.min(9,escala);
+    const nascX=b.x+Math.cos(ang)*b.raio*0.6, nascY=b.y+Math.sin(ang)*b.raio*0.6;
+    particulasLimpeza.push({
+      x:nascX, y:nascY, vx:Math.cos(ang)*spd, vy:Math.sin(ang)*spd-15,
+      vida:0, vidaMax:(380+Math.random()*240)*Math.min(2.4,Math.sqrt(escala)),
+      raio:(1.1+Math.random()*1.3)*Math.min(6,escala),
+      brilhoAng:Math.random()*Math.PI*2,
+    });
+  }
+  b.estourDur=260*Math.min(3.2,escala);
+}
+
+function atualizarBolhasLimpeza(dt) {
+  bolhaLimpezaSpawnT+=dt;
+  if (bolhaLimpezaSpawnT>280) { bolhaLimpezaSpawnT=0; bolhasLimpeza.push(novaBolhaLimpeza()); }
+
+  limpezaEspontaneaSpawnT+=dt;
+  if (limpezaEspontaneaSpawnT>limpezaProximaEspontaneaEm) {
+    limpezaEspontaneaSpawnT=0;
+    limpezaProximaEspontaneaEm=4000+Math.random()*4000;
+    bolhasLimpeza.push(novaBolhaLimpeza({
+      espontanea:true, vy:-(6+Math.random()*4),
+      raioAlvo:55+Math.random()*130,
+      vidaMax:1600+Math.random()*1200,
+    }));
+  }
+
+  const dtS=dt/1000;
+  const RAIO_MAX=Math.hypot(W,H)*0.62;
+
+  for (const b of bolhasLimpeza) {
+    b.vida+=dt;
+    if (b.presa) {
+      b.raio=Math.min(RAIO_MAX,b.raio+dtS*140);
+      b.brilhoAng+=b.brilhoVel*dtS;
+      if (b.raio>=RAIO_MAX) {
+        b.presa=false; if (bolhaLimpezaPresa===b) bolhaLimpezaPresa=null;
+        estourarBolhaLimpeza(b,7); limpezaDispararPiscada(b.raio);
+      }
+      continue;
+    }
+    if (b.espontanea && !b.crescendoSozinha && !b.estourando && b.vida>b.vidaMax) {
+      b.crescendoSozinha=true; b.vy=0;
+    }
+    if (b.crescendoSozinha && !b.estourando) {
+      b.raio=Math.min(b.raioAlvo,b.raio+dtS*70);
+      b.brilhoAng+=b.brilhoVel*dtS;
+      b.x+=Math.sin(b.vida/1000*b.wobbleVel+b.wobbleFase)*0.15;
+      if (b.raio>=b.raioAlvo) { b.crescendoSozinha=false; estourarBolhaLimpeza(b,7); limpezaDispararPiscada(b.raio); }
+      continue;
+    }
+    if (!b.estourando) {
+      b.y+=b.vy*dtS;
+      b.x+=Math.sin(b.vida/1000*b.wobbleVel+b.wobbleFase)*0.4;
+      b.brilhoAng+=b.brilhoVel*dtS;
+      const velRatio=Math.min(1,Math.abs(b.vy)/34);
+      b.scaleY=1+velRatio*0.10; b.scaleX=1-velRatio*0.06;
+      if (!b.espontanea) {
+        const passouDoTopo=b.y<38, acabouVida=b.vida>b.vidaMax;
+        if (passouDoTopo||acabouVida) estourarBolhaLimpeza(b,7);
+      }
+    } else {
+      b.estourT+=dt;
+      if (b.estourT>b.estourDur) b.morta=true;
+    }
+  }
+  bolhasLimpeza=bolhasLimpeza.filter(b=>!b.morta);
+
+  for (const p of particulasLimpeza) {
+    p.vida+=dt; p.vy+=55*dtS; p.x+=p.vx*dtS; p.y+=p.vy*dtS;
+    if (p.vida>p.vidaMax) p.morta=true;
+  }
+  particulasLimpeza=particulasLimpeza.filter(p=>!p.morta);
+  if (particulasLimpeza.length>400) particulasLimpeza.splice(0,particulasLimpeza.length-400);
+}
+
+function desenharBolhasLimpeza() {
+  for (const b of bolhasLimpeza) {
+    if (b.estourando) continue;
+    const fadeIn=Math.min(1,b.vida/300);
+    const fadeOut=(b.presa||b.crescendoSozinha)?1:Math.min(1,(b.vidaMax-b.vida)/500);
+    const alpha=0.5*Math.min(fadeIn,fadeOut)+0.18;
+    const espessura=Math.min(10,1.6+b.raio*0.085);
+    const pts=rasterizarCirculoContorno(b.x,b.y,b.raio,espessura,b.scaleX,b.scaleY);
+    drawGlow(pts,LIMPEZA_COR,alpha);
+    const brilhoPts=rasterizarBrilho(b.x,b.y,b.raio,b.brilhoAng||-0.9,Math.max(1.2,b.raio*0.16));
+    drawGlow(brilhoPts,LIMPEZA_COR_BRILHO,0.85*Math.min(fadeIn,fadeOut));
+  }
+  for (const p of particulasLimpeza) {
+    const fade=Math.max(0,1-p.vida/p.vidaMax);
+    const espessuraP=Math.max(0.8,p.raio*0.4);
+    const pts=rasterizarCirculoContorno(p.x,p.y,p.raio,espessuraP,1,1);
+    drawGlow(pts,LIMPEZA_COR,fade*0.8);
+    const brilhoP=rasterizarBrilho(p.x,p.y,p.raio,p.brilhoAng||0,Math.max(0.6,p.raio*0.35));
+    drawGlow(brilhoP,LIMPEZA_COR_BRILHO,fade*0.9);
+  }
+}
+
+// ── Poeira brilhante flutuante ──
+let poeiraLimpeza=null;
+function initPoeiraLimpeza() {
+  poeiraLimpeza=[];
+  for (let i=0;i<18;i++) {
+    poeiraLimpeza.push({
+      x:75+Math.random()*200, y:50+Math.random()*230,
+      fase:Math.random()*Math.PI*2, vel:0.2+Math.random()*0.3,
+      raio:0.9+Math.random()*0.8,
+    });
+  }
+}
+function desenharPoeiraLimpeza(dt) {
+  if (!poeiraLimpeza) initPoeiraLimpeza();
+  for (const p of poeiraLimpeza) {
+    p.fase+=dt/1000*p.vel;
+    const x=p.x+Math.sin(p.fase)*6, y=p.y+Math.cos(p.fase*0.7)*6;
+    const alpha=0.25+0.2*Math.sin(p.fase*1.3);
+    const pts=rasterizarPontoLimpeza(x,y,p.raio);
+    drawGlow(pts,LIMPEZA_COR_BRILHO,alpha);
+  }
+}
+
+// ── Sparkles: pequenos flashes tipo cruz que piscam e somem ──
+function rasterizarSparkleLimpeza(cx,cy,tamanho) {
+  const out=[];
+  for (const pts of [rasterizarLinhaFinaHLimpeza(cx,cy,tamanho), rasterizarLinhaFinaVLimpeza(cx,cy,tamanho)]) {
+    for (const p of pts) out.push(p);
+  }
+  for (const p of pontosCirculoListaLimpeza(cx,cy,Math.max(0.8,tamanho*0.16))) out.push(p);
+  return out;
+}
+function rasterizarLinhaFinaHLimpeza(cx,cy,meiaLen) {
+  const out=[]; const c0=Math.floor((cx-meiaLen)/CELL), c1=Math.ceil((cx+meiaLen)/CELL);
+  const row=Math.round(cy/CELL);
+  for (let col=c0;col<=c1;col++) out.push(col,row);
+  return out;
+}
+function rasterizarLinhaFinaVLimpeza(cx,cy,meiaLen) {
+  const out=[]; const r0=Math.floor((cy-meiaLen)/CELL), r1=Math.ceil((cy+meiaLen)/CELL);
+  const col=Math.round(cx/CELL);
+  for (let row=r0;row<=r1;row++) out.push(col,row);
+  return out;
+}
+function pontosCirculoListaLimpeza(cx,cy,raio) {
+  const out=[]; const c0=Math.floor((cx-raio)/CELL), c1=Math.ceil((cx+raio)/CELL);
+  const r0=Math.floor((cy-raio)/CELL), r1=Math.ceil((cy+raio)/CELL);
+  for (let row=r0;row<=r1;row++) for (let col=c0;col<=c1;col++) {
+    const px=col*CELL+PX*.5, py=row*CELL+PX*.5;
+    if (Math.hypot(px-cx,py-cy)<=raio) out.push(col,row);
+  }
+  return out;
+}
+function rasterizarPontoLimpeza(cx,cy,raio) {
+  const out=[]; const c0=Math.floor((cx-raio)/CELL), c1=Math.ceil((cx+raio)/CELL);
+  const r0=Math.floor((cy-raio)/CELL), r1=Math.ceil((cy+raio)/CELL);
+  for (let row=r0;row<=r1;row++) for (let col=c0;col<=c1;col++) {
+    const px=col*CELL+PX*.5, py=row*CELL+PX*.5;
+    if (Math.hypot(px-cx,py-cy)<=raio) out.push(col,row);
+  }
+  return out;
+}
+function rasterizarCirculoContorno(cx,cy,raio,espessura,scaleX=1,scaleY=1) {
+  const out=[]; const rMax=raio*Math.max(scaleX,scaleY);
+  const c0=Math.max(0,Math.floor((cx-rMax)/CELL)), c1=Math.min(Math.ceil(W/CELL)-1,Math.ceil((cx+rMax)/CELL));
+  const r0=Math.max(0,Math.floor((cy-rMax)/CELL)), r1=Math.min(Math.ceil(H/CELL)-1,Math.ceil((cy+rMax)/CELL));
+  for (let row=r0;row<=r1;row++) for (let col=c0;col<=c1;col++) {
+    const px=col*CELL+PX*.5, py=row*CELL+PX*.5;
+    const dx=(px-cx)/scaleX, dy=(py-cy)/scaleY;
+    const d=Math.hypot(dx,dy);
+    if (d<=raio && d>=raio-espessura) out.push(col,row);
+  }
+  return out;
+}
+function rasterizarBrilho(cx,cy,raio,ang,tamanho) {
+  const bx=cx+Math.cos(ang)*raio*0.62, by=cy+Math.sin(ang)*raio*0.62;
+  const out=[];
+  const c0=Math.floor((bx-tamanho)/CELL), c1=Math.ceil((bx+tamanho)/CELL);
+  const r0=Math.floor((by-tamanho)/CELL), r1=Math.ceil((by+tamanho)/CELL);
+  for (let row=r0;row<=r1;row++) for (let col=c0;col<=c1;col++) {
+    const px=col*CELL+PX*.5, py=row*CELL+PX*.5;
+    if (Math.hypot(px-bx,py-by)<=tamanho) out.push(col,row);
+  }
+  return out;
+}
+
+let sparklesLimpeza=[], sparkleLimpezaSpawnT=0;
+const SPARKLE_LIMPEZA_X0=BORDA_X, SPARKLE_LIMPEZA_X1=BORDA_X+BORDA_W, SPARKLE_LIMPEZA_Y0=BORDA_Y, SPARKLE_LIMPEZA_Y1=BORDA_Y+BORDA_H;
+
+function atualizarSparklesLimpeza(dt) {
+  sparkleLimpezaSpawnT+=dt;
+  if (sparkleLimpezaSpawnT>250+Math.random()*300) {
+    sparkleLimpezaSpawnT=0;
+    if (sparklesLimpeza.length<6) {
+      sparklesLimpeza.push({
+        x:SPARKLE_LIMPEZA_X0+Math.random()*(SPARKLE_LIMPEZA_X1-SPARKLE_LIMPEZA_X0),
+        y:SPARKLE_LIMPEZA_Y0+Math.random()*(SPARKLE_LIMPEZA_Y1-SPARKLE_LIMPEZA_Y0),
+        vida:0, vidaMax:650+Math.random()*550, tamanhoMax:3.3+Math.random()*4.8,
+      });
+    }
+  }
+  for (const s of sparklesLimpeza) { s.vida+=dt; if (s.vida>s.vidaMax) s.morta=true; }
+  sparklesLimpeza=sparklesLimpeza.filter(s=>!s.morta);
+}
+
+function desenharSparklesLimpeza() {
+  for (const s of sparklesLimpeza) {
+    const p=s.vida/s.vidaMax;
+    const envelope=p<0.3?p/0.3:(p<0.6?1:1-(p-0.6)/0.4);
+    const piscar=0.7+0.3*Math.sin(s.vida/35);
+    const tamanho=s.tamanhoMax*envelope;
+    const alpha=envelope*piscar*0.78;
+    if (tamanho<0.4||alpha<0.04) continue;
+    const pts=rasterizarSparkleLimpeza(s.x,s.y,tamanho);
+    drawGlow(pts,LIMPEZA_COR_BRILHO,alpha);
+  }
+}
+
+// ── Interacao: segurar uma bolha faz ela crescer; soltar estoura ──
+function limpezaPosRelativa(clientX,clientY) {
+  const rect=document.getElementById('sharpCanvas').getBoundingClientRect();
+  return { x:(clientX-rect.left)/rect.width*W, y:(clientY-rect.top)/rect.height*H };
+}
+
+function limpezaTentarSegurarBolha(clientX,clientY) {
+  const p=limpezaPosRelativa(clientX,clientY);
+  limpezaOlharPara(p.x,p.y);
+  if (bolhaLimpezaPresa) return;
+  let alvo=null, melhorD=Infinity;
+  for (const b of bolhasLimpeza) {
+    if (b.estourando||b.presa) continue;
+    const d=Math.hypot(b.x-p.x,b.y-p.y);
+    if (d<=b.raio+6 && d<melhorD) { melhorD=d; alvo=b; }
+  }
+  if (alvo) { alvo.presa=true; alvo.vy=0; bolhaLimpezaPresa=alvo; }
+}
+
+function limpezaSoltarBolhaPresa() {
+  if (!bolhaLimpezaPresa) return;
+  const b=bolhaLimpezaPresa; bolhaLimpezaPresa=null;
+  if (!b.morta && !b.estourando) {
+    b.presa=false; estourarBolhaLimpeza(b,7); limpezaDispararPiscada(b.raio);
+  }
+}
+
+document.addEventListener('touchstart', e => {
+  if (modoAtual!=='limpeza') return;
+  if (e.target.closest('.ctrl-btn,.client-btn,.interact-btn,.selfie-btn,.pin-key,.staff-lock-btn,.staff-action-btn')) return;
+  if (e.touches.length>0) limpezaTentarSegurarBolha(e.touches[0].clientX,e.touches[0].clientY);
+}, { passive:true });
+document.addEventListener('mousedown', e => {
+  if (modoAtual!=='limpeza') return;
+  if (e.target.closest('.ctrl-btn,.client-btn,.interact-btn,.selfie-btn,.pin-key,.staff-lock-btn')) return;
+  limpezaTentarSegurarBolha(e.clientX,e.clientY);
+});
+window.addEventListener('mouseup', ()=>{ if (modoAtual==='limpeza') limpezaSoltarBolhaPresa(); });
+window.addEventListener('touchend', ()=>{ if (modoAtual==='limpeza') limpezaSoltarBolhaPresa(); });
+window.addEventListener('touchcancel', ()=>{ if (modoAtual==='limpeza') limpezaSoltarBolhaPresa(); });
+
+// =====================================================
+//  LOOP PRINCIPAL DE RENDERIZACAO
+// =====================================================
+
+function render(ts) {
+  const dt=Math.min(ultimoTs?ts-ultimoTs:16,50);
+  ultimoTs=ts;
+
+  olhoMs+=dt*MODOS[modoAtual].speed;
+
+  if (modoAtual==='retornando')  avancarGotas(dt);
+  avancarMatrix(dt);
+  avancarFogos(dt);
+  avancarLagrimas(dt);
+  if (pongAtivo) tickPong(dt);
+  if (modoAtual==='dormindo') {
+    if (eggFase==='playing') zzzFade=Math.max(0,zzzFade-3.0*dt/1000);
+    avancarZZZ(dt);
+    if (holdAtivo&&eggFase==='idle') { holdTimer+=dt; if (holdTimer>=EASTER_HOLD_MS) { holdAtivo=false; holdTimer=0; iniciarEasterEgg(); } }
+  }
+  tickEasterEgg(dt);
+
+  if (corT<1) { corT=Math.min(1,corT+dt/1100); rgbAtual=lerp3(rgbDe,rgbPara,ease(corT)); }
+
+  // Maquina de estados do look-at
+  if (lookFase!=='idle') {
+    lookTimer+=dt;
+    if (lookFase==='in') {
+      const t=Math.min(1,lookTimer/LOOK_IN);
+      lookOX=ease(t)*lookAlvo.nx*LOOK_MAX; lookOY=ease(t)*lookAlvo.ny*5;
+      if (t>=1) { lookFase='hold'; lookTimer=0; }
+    } else if (lookFase==='hold') {
+      lookOX=lookAlvo.nx*LOOK_MAX; lookOY=lookAlvo.ny*5;
+      if (lookTimer>=LOOK_DURACAO) { lookFase='out'; lookTimer=0; }
+    } else {
+      const t=Math.min(1,lookTimer/LOOK_OUT);
+      lookOX=(1-ease(t))*lookAlvo.nx*LOOK_MAX; lookOY=(1-ease(t))*lookAlvo.ny*5;
+      if (t>=1) { lookFase='idle'; lookOX=0; lookOY=0; }
+    }
+  }
+
+  // Pulso de brilho sincronizado
+  const pulse=.85+.15*Math.sin(ts/1100);
+  textoEl.style.color=css(rgbAtual,.75);
+  textoEl.style.textShadow=`0 0 12px ${css(rgbAtual,.45)}`;
+  falaSaraEl.style.color=css(rgbAtual,.95);
+  // SARA: cresce e brilha na cor do modo durante selfie, discreta nos outros
+  const saraTitulo=document.getElementById('saraTitulo');
+  if (saraTitulo) {
+    if (modoAtual==='selfie' || modoAtual==='feliz') {
+      saraTitulo.style.color=css(rgbAtual,0.90);
+      saraTitulo.style.textShadow=`0 0 24px ${css(rgbAtual,0.70)}`;
+      saraTitulo.style.letterSpacing='clamp(6px,2vw,10px)';
+      saraTitulo.style.fontSize='clamp(18px,5.5vw,26px)';
+      saraTitulo.style.marginTop='18px';
+      saraTitulo.style.paddingLeft='clamp(6px,2vw,10px)';
+    } else {
+      saraTitulo.style.color='rgba(255,255,255,0.14)';
+      saraTitulo.style.textShadow='none';
+      saraTitulo.style.letterSpacing='clamp(6px,2vw,10px)';
+      saraTitulo.style.fontSize='clamp(11px,3vw,14px)';
+      saraTitulo.style.marginTop='0px';
+      saraTitulo.style.paddingLeft='0px';
+    }
+  }
+  if (activeBtn) { activeBtn.style.borderColor=css(rgbAtual,.6); activeBtn.style.color=css(rgbAtual,.85); activeBtn.style.boxShadow=`0 0 8px ${css(rgbAtual,.2)}`; }
+  softCanvas.style.opacity=Math.min(1,pulse*.92).toFixed(3);
+  hardCanvas.style.opacity=Math.min(1,pulse*1.05).toFixed(3);
+
+  softCtx.clearRect(0,0,W,H);
+  hardCtx.clearRect(0,0,W,H);
+  sharpCtx.clearRect(0,0,W,H);
+
+  // Pong: desenha campo/metamorfose e retorna se jogo ativo e nao em reacao
+  if (pongAtivo) {
+    desenharPong(ts);
+    if (pongMetamorfozeMs<PONG_METAMORFOSE_MS||
+        (pongReacaoTipo===null && modoAtual==='pong')) {
+      // Scan lines no pong tambem
+      sharpCtx.fillStyle='rgba(0,0,0,.07)';
+      for (let y=0;y<H;y+=4) sharpCtx.fillRect(0,y,W,1);
+      requestAnimationFrame(render); return;
+    }
+  }
+
+  // Limpeza: rosto proprio com bolhas + poeira — desenha e retorna
+  if (modoAtual==='limpeza') {
+    desenharBordaAnimada(softCtx,hardCtx,sharpCtx,rgbAtual,ts);
+    desenharOlhosLimpeza(dt);
+    atualizarBolhasLimpeza(dt);
+    desenharBolhasLimpeza();
+    desenharPoeiraLimpeza(dt);
+    atualizarSparklesLimpeza(dt);
+    desenharSparklesLimpeza();
+    sharpCtx.fillStyle='rgba(0,0,0,.07)';
+    for (let y=0;y<H;y+=4) sharpCtx.fillRect(0,y,W,1);
+    requestAnimationFrame(render); return;
+  }
+
+  // Calcula estado dos olhos para o frame atual
+  let eScYL=1, eScYR=1, eOX=0, eW=OLHO_W, eH=OLHO_H;
+  let eggOxR=null, aguY=0;
+
+  if (modoAtual==='dormindo') {
+    const egg=getEggOlhoEscala();
+    if (egg!==null) { eScYL=egg.scL; eScYR=egg.scR; eOX=egg.oxL; eggOxR=egg.oxR; }
+    else {
+      const base=.08+Math.sin(olhoMs/2200)*.015; eScYL=eScYR=base;
+      if (lookFase!=='idle'&&lookAlvo) {
+        const str=lookFase==='in'?Math.min(1,lookTimer/LOOK_IN):lookFase==='hold'?1:Math.max(0,1-lookTimer/LOOK_OUT);
+        if (lookAlvo.nx<=0) eScYL=base+(.50-base)*str; else eScYR=base+(.50-base)*str;
+      }
+    }
+  } else if (modoAtual==='navegando') {
+    const s=olhoNavegando((olhoMs%CICLO_NAVEGAR)/CICLO_NAVEGAR); eScYL=eScYR=s.scaleY; eOX=s.offsetX;
+  } else if (modoAtual==='retornando') {
+    const s=olhoRetornando((olhoMs%CICLO_RETORNAR)/CICLO_RETORNAR); eScYL=eScYR=s.scaleY; eOX=s.offsetX;
+  } else if (modoAtual==='aguardando') {
+    const s=olhoAguardando(); eScYL=s.scaleYL; eScYR=s.scaleYR; eOX=s.offsetX; aguY=s.offsetY||0;
+  } else if (modoAtual==='surpreso') {
+    const s=olhoSurpreso((olhoMs%CICLO_SURPRESO)/CICLO_SURPRESO); eScYL=eScYR=s.scaleY; eOX=s.offsetX; eW=OLHO_W+s.wMod; eH=OLHO_H+s.hAdd;
+  } else if (modoAtual==='feliz') {
+    const s=olhoFeliz(olhoMs); eScYL=eScYR=s.scaleY; eOX=s.offsetX;
+  } else if (modoAtual==='obstaculo') {
+    const s=olhoObstaculo(); eScYL=eScYR=s.scaleY; eOX=s.offsetX;
+  } else if (modoAtual==='interagindo') {
+    const s=olhoInteragindo((olhoMs%CICLO_INTERAGINDO)/CICLO_INTERAGINDO);
+    eScYL=s.scaleYL; eScYR=s.scaleYR; eOX=s.offsetX; aguY=s.offsetY||0;
+
+    // Fase wink: olho direito vira arco emoji 😉 durante a pausa
+    if (s.winkLua) {
+      const ox2 = lookFase!=='idle' ? lookOX : eOX;
+      const cy2 = OLHO_Y + aguY;
+      const lOlhoW = rasterizarOlho(OLHO_ESQ_X + ox2, cy2, eW, eH * eScYL, OLHO_R);
+      const rOlhoW = rasterizarWink(OLHO_DIR_X + ox2, cy2, eW, 9);
+      desenharBordaAnimada(softCtx,hardCtx,sharpCtx,rgbAtual,ts);
+      drawGlow(lOlhoW,rgbAtual,1);
+      drawGlow(rOlhoW,rgbAtual,1);
+      desenharCoracao(dt);
+      sharpCtx.fillStyle='rgba(0,0,0,.07)';
+      for (let y=0;y<H;y+=4) sharpCtx.fillRect(0,y,W,1);
+      requestAnimationFrame(render); return;
+    }
+
+    // Fase meia-lua: substitui rasterizarOlho por rasterizarMeiaLua
+    if (s.meiaLua || s.meiaLuaT > 0) {
+      const olhando2 = lookFase!=='idle';
+      const ox2  = olhando2 ? lookOX : eOX;
+      const cy2  = OLHO_Y + aguY;
+      // belly = profundidade da barriga. Na transição interpola de 0 → OLHO_W*0.55
+      const bellyFull = OLHO_W * 0.38; // barriga levemente mais reta
+      const belly = s.meiaLua ? bellyFull : bellyFull * (s.meiaLuaT||0);
+      let lOlhoML, rOlhoML;
+      if (belly > 2) {
+        lOlhoML = rasterizarMeiaLua(OLHO_ESQ_X + ox2, cy2, eW, belly);
+        rOlhoML = rasterizarMeiaLua(OLHO_DIR_X + ox2, cy2, eW, belly);
+      } else {
+        lOlhoML = rasterizarOlho(OLHO_ESQ_X + ox2, cy2, eW, eH * eScYL, OLHO_R);
+        rOlhoML = rasterizarOlho(OLHO_DIR_X + ox2, cy2, eW, eH * eScYR, OLHO_R);
+      }
+      desenharBordaAnimada(softCtx,hardCtx,sharpCtx,rgbAtual,ts);
+      drawGlow(lOlhoML,rgbAtual,1);
+      drawGlow(rOlhoML,rgbAtual,1);
+      desenharCoracao(dt);
+      sharpCtx.fillStyle='rgba(0,0,0,.07)';
+      for (let y=0;y<H;y+=4) sharpCtx.fillRect(0,y,W,1);
+      requestAnimationFrame(render); return;
+    }
+  } else if (modoAtual==='comemorando') {
+    // Olhos em crescente ^^ — robo comemorando ponto no pong
+    const s=olhoComemorando((olhoMs%CICLO_COMEMORANDO)/CICLO_COMEMORANDO);
+    eScYL=s.scaleYL; eScYR=s.scaleYR; aguY=s.offsetY;
+  } else if (modoAtual==='triste') {
+    // Olhos murchos — jogador marcou ponto
+    const s=olhoTriste((olhoMs%CICLO_TRISTE)/CICLO_TRISTE);
+    eScYL=s.scaleYL; eScYR=s.scaleYR; aguY=s.offsetY;
+  } else if (modoAtual==='selfie') {
+    if (selfiePoseAtual==='piscando') {
+      // Wink: olho esq menor (0.75), olho dir = rasterizarWink — saída antecipada abaixo
+      eScYL=0.75; eScYR=0.35; eOX=0;
+    } else if (selfiePoseAtual==='sorrindo') {
+      // Meia-lua congelada: desenhada no bloco especial abaixo
+      eScYL=0.05; eScYR=0.05; aguY=-6;
+    } else {
+      // Pose feliz: usa olhoFeliz — pisca rapido igual ao modo feliz
+      const s=olhoFeliz(olhoMs); eScYL=eScYR=s.scaleY; eOX=s.offsetX;
+    }
+  } else if (modoAtual==='erro') {
+    // Olhos independentes com trajetoria orbital
+    const s=olhoErro(); eScYL=s.scaleYL; eScYR=s.scaleYR;
+    const lE=eScYL>=.01?rasterizarOlho(OLHO_ESQ_X+s.oxL,OLHO_Y+s.oyL,eW,eH*eScYL,OLHO_R):[];
+    const rE=eScYR>=.01?rasterizarOlho(OLHO_DIR_X+s.oxR,OLHO_Y+s.oyR,eW,eH*eScYR,OLHO_R):[];
+    desenharBordaAnimada(softCtx,hardCtx,sharpCtx,rgbAtual,ts);
+    desenharMatrix();
+    drawGlow(lE,rgbAtual,1); drawGlow(rE,rgbAtual,1);
+    desenharCoracao(dt);
+    sharpCtx.fillStyle='rgba(0,0,0,.07)';
+    for (let y=0;y<H;y+=4) sharpCtx.fillRect(0,y,W,1);
+    requestAnimationFrame(render); return;
+  }
+
+  // Selfie piscando: olho esq normal, olho dir = rasterizarWink (igual winkLua interagindo)
+  if (modoAtual==='selfie' && selfiePoseAtual==='piscando') {
+    const cy2=OLHO_Y;
+    const lOlhoW=rasterizarOlho(OLHO_ESQ_X, cy2, eW, eH*0.75, OLHO_R);
+    const rOlhoW=rasterizarWink(OLHO_DIR_X, cy2, eW, 9);
+    desenharBordaAnimada(softCtx,hardCtx,sharpCtx,rgbAtual,ts);
+    drawGlow(lOlhoW,rgbAtual,1);
+    drawGlow(rOlhoW,rgbAtual,1);
+    sharpCtx.fillStyle='rgba(0,0,0,.07)';
+    for (let y=0;y<H;y+=4) sharpCtx.fillRect(0,y,W,1);
+    requestAnimationFrame(render); return;
+  }
+
+  // Selfie sorrindo: meia-lua congelada — saida antecipada igual ao interagindo
+  if (modoAtual==='selfie' && selfiePoseAtual==='sorrindo') {
+    const belly=OLHO_W*0.38;
+    const cy2=OLHO_Y+aguY;
+    const lML=rasterizarMeiaLua(OLHO_ESQ_X, cy2, eW, belly);
+    const rML=rasterizarMeiaLua(OLHO_DIR_X, cy2, eW, belly);
+    desenharBordaAnimada(softCtx,hardCtx,sharpCtx,rgbAtual,ts);
+    drawGlow(lML,rgbAtual,1);
+    drawGlow(rML,rgbAtual,1);
+    sharpCtx.fillStyle='rgba(0,0,0,.07)';
+    for (let y=0;y<H;y+=4) sharpCtx.fillRect(0,y,W,1);
+    requestAnimationFrame(render); return;
+  }
+
+  const olhando  = lookFase!=='idle';
+  const finalOX  = olhando ? lookOX : eOX;
+  const finalCY  = OLHO_Y  + (olhando ? lookOY : aguY);
+  const rFinalOX = eggOxR!==null ? eggOxR : finalOX;
+
+  // No modo piscando os olhos L e R tem escala independente
+  const lOlho=eScYL>=.01?rasterizarOlho(OLHO_ESQ_X+finalOX, finalCY, eW, eH*eScYL, OLHO_R):[];
+  const rOlho=eScYR>=.01?rasterizarOlho(OLHO_DIR_X+rFinalOX, finalCY, eW, eH*eScYR, OLHO_R):[];
+
+  desenharBordaAnimada(softCtx,hardCtx,sharpCtx,rgbAtual,ts);
+  drawGlow(lOlho,rgbAtual,1);
+  drawGlow(rOlho,rgbAtual,1);
+
+  // interrogação removida
+
+  // Gotas de suor (modo retornando)
+  if (modoAtual==='retornando') {
+    const a1=alphaGota(gota1Y), a2=alphaGota(gota2Y);
+    desenharGota(softCtx,GOTA_COR,a1,GOTA_X1,gota1Y); desenharGota(softCtx,GOTA_COR,a1,GOTA_X1,gota1Y); desenharGota(softCtx,GOTA_COR,a1,GOTA_X1,gota1Y);
+    desenharGota(softCtx,GOTA_COR,a2,GOTA_X2,gota2Y); desenharGota(softCtx,GOTA_COR,a2,GOTA_X2,gota2Y); desenharGota(softCtx,GOTA_COR,a2,GOTA_X2,gota2Y);
+    desenharGota(hardCtx,GOTA_COR,a1,GOTA_X1,gota1Y); desenharGota(hardCtx,GOTA_COR,a1,GOTA_X1,gota1Y);
+    desenharGota(hardCtx,GOTA_COR,a2,GOTA_X2,gota2Y); desenharGota(hardCtx,GOTA_COR,a2,GOTA_X2,gota2Y);
+    desenharGota(sharpCtx,GOTA_COR,a1,GOTA_X1,gota1Y); desenharGota(sharpCtx,GOTA_COR,a2,GOTA_X2,gota2Y);
+  }
+
+  desenharZZZ();
+  desenharCoracao(dt);
+
+  desenharFogos();
+  desenharLagrimas();
+
+    // Scan lines — efeito retro CRT
+  sharpCtx.fillStyle='rgba(0,0,0,.07)';
+  for (let y=0;y<H;y+=4) sharpCtx.fillRect(0,y,W,1);
+
+  requestAnimationFrame(render);
+}
+
+// Inicia tudo
+setMode('dormindo');
+requestAnimationFrame(render);
+
+</script>
+
+</body>
+</html>

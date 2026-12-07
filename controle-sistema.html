@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>ServeBot — Controle do Sistema</title>
+<script src="js/paho-mqtt.js"></script>
+<script src="js/config-broker.js"></script>
+<script src="js/sistemas-config.js"></script>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/controle-sistema-restaurante.css" id="linkTema">
+</head>
+<body>
+
+<header id="header">
+  <div class="logo">Serve<b>Bot</b><span class="tag">index</span></div>
+  <div class="header-right">
+    <span id="relogio">--:--</span>
+    <div class="conn-badge" id="connBadge"><span class="conn-dot"></span>mqtt: conectando</div>
+    <button id="brokerToggle" type="button" style="margin-left:8px;padding:7px 10px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer">Trocar broker</button>
+  </div>
+</header>
+<div class="hazard" id="hazard" style="display:none"></div>
+
+<div class="wrap carregando-wrap" id="wrap">
+
+  <div class="status-hero">
+    <svg class="status-ekg" id="statusEkg" style="display:none" viewBox="0 0 180 70" preserveAspectRatio="xMidYMid meet">
+      <path d="M-6,35 L44,35 L54,35 L61,15 L69,55 L77,4 L85,60 L93,35 L106,35 L118,35 L127,22 L135,48 L143,35 L186,35"/>
+      <circle cx="127" cy="22" r="3"/>
+    </svg>
+    <div class="status-top">
+      <div>
+        <div class="status-eyebrow" id="statusEyebrow">ServeBot · Painel Mestre</div>
+        <div class="status-modo">Aguardando pedido</div>
+        <div class="status-sub">Robô parado na base · pronto para nova entrega</div>
+      </div>
+      <div class="status-live" id="statusLive"><span class="status-live-dot"></span>ao vivo</div>
+    </div>
+    <div class="status-metrics">
+      <div class="sm"><div class="sm-val">—</div><div class="sm-label">entregas hoje</div></div>
+      <div class="sm"><div class="sm-val">—</div><div class="sm-label">telas conectadas</div></div>
+      <div class="sm"><div class="sm-val">—</div><div class="sm-label">bateria</div></div>
+      <div class="sm"><div class="sm-val">—</div><div class="sm-label">tempo médio</div></div>
+    </div>
+  </div>
+
+  <div class="sec-titulo">sistema ativo</div>
+  <div class="sistemas" id="sistemas">
+    <div class="carregando">carregando sistemas…</div>
+  </div>
+
+  <div class="sec-titulo">acessar telas</div>
+  <div class="atalhos" id="atalhos"></div>
+
+</div>
+
+<!-- modal de confirmação -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <div class="modal-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 9v4M12 17h.01M10.3 3.9L2.5 17a2 2 0 001.7 3h15.6a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg></div>
+    <div class="modal-titulo">Trocar sistema?</div>
+    <div class="modal-texto">Isso vai reiniciar todas as telas conectadas para o modo <b id="modalSistemaNome">—</b>. Pedidos/solicitações em andamento serão mantidos no histórico.</div>
+    <div class="modal-btns">
+      <button class="modal-btn cancelar" onclick="fecharModal()">cancelar</button>
+      <button class="modal-btn confirmar" onclick="confirmarTroca()">confirmar</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/sistema-runtime.js"></script>
+<script src="js/controle-sistema.js"></script>
+</body>
+</html>

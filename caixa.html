@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ServeBot — Caixa</title>
+<script src="js/paho-mqtt.js"></script>
+<script src="js/config-broker.js"></script>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/tema-restaurante.css">
+<link rel="stylesheet" href="css/caixa.css">
+</head>
+<body>
+
+<div class="toasts" id="toastWrap"></div>
+
+<!-- overlay de fechamento -->
+<div class="ov" id="ovFechar">
+  <div class="ov-box">
+    <div class="ov-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2.5" y="5.5" width="19" height="14" rx="2.5"/>
+        <path d="M2.5 10h19"/>
+        <path d="M6 15h4"/>
+      </svg>
+    </div>
+    <div class="ov-titulo">fechar conta?</div>
+    <div class="ov-mesa"  id="ovMesa">—</div>
+    <div class="ov-total" id="ovTotal">R$ 0,00</div>
+    <div class="ov-btns">
+      <button class="ov-cancel" onclick="cancelarFechamento()">← cancelar</button>
+      <button class="ov-ok"     onclick="confirmarFechamento()">✓ pago</button>
+    </div>
+  </div>
+</div>
+
+<header>
+  <div class="logo">Serve<span>Bot</span> · Caixa</div>
+  <div class="header-right">
+    <div id="relogio">--:--:--</div>
+    <div class="ws-badge tentando" id="connBadge">mqtt: --</div>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- COL 1 — resumo + mesas -->
+  <div class="col-esq">
+    <div class="secao">
+      <div class="secao-titulo">resumo do dia</div>
+      <div class="metricas">
+        <div class="metrica"><div class="metrica-val" id="mPedidos">0</div><div class="metrica-label">pedidos</div></div>
+        <div class="metrica"><div class="metrica-val destaque" id="mFaturamento">R$ 0</div><div class="metrica-label">faturado</div></div>
+        <div class="metrica"><div class="metrica-val" id="mPagos">0</div><div class="metrica-label">contas fechadas</div></div>
+        <div class="metrica"><div class="metrica-val" id="mAberto">0</div><div class="metrica-label">mesas abertas</div></div>
+      </div>
+    </div>
+    <div class="secao flex1">
+      <div class="secao-titulo">mesas</div>
+      <div class="mesas-tabs" id="mesasTabs"></div>
+    </div>
+  </div>
+
+  <!-- COL 2 — pedidos da mesa -->
+  <div class="col-mid">
+    <div class="mesa-header">
+      <div>
+        <div class="mesa-nome-grande" id="mesaNomeGrande">— selecione uma mesa</div>
+        <div class="mesa-status-txt"  id="mesaStatusTxt">nenhuma mesa selecionada</div>
+      </div>
+    </div>
+    <div class="pedidos-lista" id="pedidosLista">
+      <div class="vazio-msg">selecione uma mesa ao lado</div>
+    </div>
+  </div>
+
+  <!-- COL 3 — conta + fechar -->
+  <div class="col-dir">
+    <div class="secao">
+      <div class="secao-titulo">conta aberta</div>
+      <div class="conta-wrap" id="contaWrap">
+        <div class="conta-vazia">
+          <div class="conta-vazia-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 3h12v17l-3-2-3 2-3-2-3 2V3z"/>
+              <path d="M9 8h6M9 12h6"/>
+            </svg>
+          </div>
+          <div class="conta-vazia-txt">conta vazia</div>
+        </div>
+      </div>
+      <div class="conta-total" id="contaTotal" style="display:none">
+        <span class="ct-label">total</span>
+        <span class="ct-val" id="ctVal">R$ 0,00</span>
+      </div>
+      <button class="btn-fechar" id="btnFechar" onclick="abrirFechamento()" disabled>
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+        fechar mesa (pago)
+      </button>
+    </div>
+    <div class="secao flex1">
+      <div class="secao-titulo">log de eventos</div>
+      <div class="log-area" id="logArea">
+        <div class="log-linha info"><span class="log-hora">--:--:--</span><span class="log-msg">caixa iniciada</span></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+
+<script src="js/caixa.js"></script>
+</body>
+</html>
