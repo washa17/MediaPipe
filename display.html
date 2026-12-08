@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>ServeBot — Display</title>
 <script src="js/paho-mqtt.js"></script>
 <script src="js/config-broker.js"></script>
@@ -346,6 +346,67 @@ canvas { position: absolute; top: 0; left: 0; width: 350px; height: 350px; }
   transition: color 0.8s ease, text-shadow 0.8s ease, letter-spacing 0.8s ease, font-size 0.8s ease;
   user-select: none;
 }
+
+/* ════════════════════════════════════════════════════════════════
+   CELULAR: alvos de toque + modo PAISAGEM
+   ════════════════════════════════════════════════════════════════ */
+
+/* Remove atraso de toque/zoom por duplo toque e o flash cinza do WebKit nos botoes */
+button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+
+/* Alvos de toque minimos (~44px) nos botoes que o cliente usa */
+.client-btn, .interact-btn { min-height: 44px; }
+.selfie-btn { min-height: 44px; }
+@media (pointer: coarse) {
+  .ctrl-btn { min-height: 36px; font-size: 10px; padding: 6px 12px; }
+  .staff-lock-btn { min-height: 32px; padding: 6px 12px; }
+  .pongSair, #pongSairBtn { min-height: 28px; font-size: 9px; padding: 6px 14px; }
+}
+
+/* Em retrato o painel lateral nao existe como caixa: os filhos continuam
+   sendo itens do flex do body, exatamente como antes. */
+.painel-lado { display: contents; }
+
+/* PAISAGEM em tela baixa (celular deitado): robo a esquerda, controles a direita */
+@media (orientation: landscape) and (max-height: 520px) {
+  body {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: 18px; row-gap: 4px;
+    align-items: start; justify-items: center;
+    height: 100dvh; overflow: hidden;
+    padding: max(8px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+             max(8px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  }
+  .robot-wrapper-scale { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+  .sara-titulo { grid-column: 2; grid-row: 1; width: 100%; max-width: 380px; font-size: 11px; letter-spacing: 6px; }
+  .painel-lado {
+    grid-column: 2; grid-row: 2;
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    width: 100%; height: 100%; min-height: 0;
+    overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+    justify-content: flex-start; justify-content: safe center;
+    padding-bottom: 4px;
+  }
+  .painel-lado > * { flex-shrink: 0; }
+  #wsBadge { top: auto; bottom: 4px; right: max(10px, env(safe-area-inset-right)); }
+  /* coluna estreita: botoes quebram de linha em vez de serem cortados */
+  .client-btns, .interact-btns, .selfie-btns { flex-wrap: wrap; }
+  .client-btn, .interact-btn, .selfie-btn { flex: 1 1 96px; min-width: 0; max-width: none; letter-spacing: .5px; padding-left: 6px; padding-right: 6px; }
+  .client-area.visible { max-height: 200px; }
+  .interact-area.visible { max-height: 220px; }
+  .selfie-area.visible { max-height: 260px; }
+  .fala.vis { max-height: 38dvh; overflow-y: auto; }
+  .fala-voce { font-size: clamp(11px, 2.6vw, 15px); }
+  .fala-sara { margin-top: 6px; font-size: clamp(15px, 3.6vw, 22px); }
+  .selfie-countdown { min-height: 44px; font-size: clamp(28px, 9vh, 40px); }
+
+  /* teclado do PIN mais baixo para caber em ~300px de altura */
+  #staffOverlay { gap: 10px; overflow-y: auto; }
+  .pin-keypad { grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(4, 38px); gap: 5px; }
+  .pin-key { font-size: 14px; }
+}
 </style>
 </head>
 <body>
@@ -356,29 +417,6 @@ canvas { position: absolute; top: 0; left: 0; width: 350px; height: 350px; }
 
 
 <div id="wsBadge">mqtt: --</div>
-
-<!-- Nome S.A.R.A. -->
-<div class="sara-titulo" id="saraTitulo">S.A.R.A.</div>
-
-<!-- Robo: 3 canvas empilhados + indicadores de canto para o gesto staff -->
-<div class="robot-wrapper-scale" id="scaleContainer">
-  <div class="robot-wrapper" id="wrapper">
-    <canvas id="glowSoftCanvas" width="350" height="350"></canvas>
-    <canvas id="glowHardCanvas" width="350" height="350"></canvas>
-    <canvas id="sharpCanvas"    width="350" height="350"></canvas>
-    <button id="pongSairBtn" onclick="sairPong()">sair</button>
-    <div class="corner-ind" data-c="0"></div>
-    <div class="corner-ind" data-c="1"></div>
-    <div class="corner-ind" data-c="2"></div>
-    <div class="corner-ind" data-c="3"></div>
-  </div>
-</div>
-
-<!-- Fala (texto reconhecido + resposta da Sara) -->
-<div class="fala" id="fala">
-  <div class="fala-voce" id="falaVoce"></div>
-  <div class="fala-sara" id="falaSara"></div>
-</div>
 
 <!-- Overlay de PIN staff -->
 <div id="staffOverlay">
@@ -402,6 +440,32 @@ canvas { position: absolute; top: 0; left: 0; width: 350px; height: 350px; }
     <button class="pin-key" onclick="pinKey('0')">0</button>
     <button class="pin-key del" onclick="pinDel()">DEL</button>
   </div>
+</div>
+
+<!-- Nome S.A.R.A. -->
+<div class="sara-titulo" id="saraTitulo">S.A.R.A.</div>
+
+<!-- Robo: 3 canvas empilhados + indicadores de canto para o gesto staff -->
+<div class="robot-wrapper-scale" id="scaleContainer">
+  <div class="robot-wrapper" id="wrapper">
+    <canvas id="glowSoftCanvas" width="350" height="350"></canvas>
+    <canvas id="glowHardCanvas" width="350" height="350"></canvas>
+    <canvas id="sharpCanvas"    width="350" height="350"></canvas>
+    <button id="pongSairBtn" onclick="sairPong()">sair</button>
+    <div class="corner-ind" data-c="0"></div>
+    <div class="corner-ind" data-c="1"></div>
+    <div class="corner-ind" data-c="2"></div>
+    <div class="corner-ind" data-c="3"></div>
+  </div>
+</div>
+
+<!-- Painel lateral: em retrato e transparente (display:contents); em paisagem vira a coluna da direita -->
+<div class="painel-lado" id="painelLado">
+
+<!-- Fala (texto reconhecido + resposta da Sara) -->
+<div class="fala" id="fala">
+  <div class="fala-voce" id="falaVoce"></div>
+  <div class="fala-sara" id="falaSara"></div>
 </div>
 
 <div class="sep"></div>
@@ -474,6 +538,8 @@ canvas { position: absolute; top: 0; left: 0; width: 350px; height: 350px; }
   </div>
 </div>
 
+
+</div><!-- /painel-lado -->
 
 
 <!-- ════════════════════════════════════════════════════════════════
@@ -692,7 +758,7 @@ client.onConnectionLost = () => {
   brokerMarcarOffline();
   wsBadge.className = 'erro';
   wsBadge.textContent = 'mqtt: offline · ' + brokerNomeAtual();
-  setTimeout(conectar, BROKER_CONFIG.reconectarMs);
+  timerSegundoPlano(conectar, BROKER_CONFIG.reconectarMs);
 };
 
 client.onMessageArrived = (mensagem) => {
@@ -739,7 +805,7 @@ function conectar() {
     onFailure: (err) => {
       wsBadge.className = 'erro';
       wsBadge.textContent = 'mqtt: falha · ' + brokerNomeAtual();
-      setTimeout(conectar, BROKER_CONFIG.reconectarMs);
+      timerSegundoPlano(conectar, BROKER_CONFIG.reconectarMs);
     },
   }));
 }
@@ -922,7 +988,11 @@ setInterval(() => { if (typeof rgbAtual !== 'undefined') syncCorPin(); }, 250);
 
 let cantosAtivos=new Set();
 
-function abaixoDaZona(clientY) {
+// true = o toque NAO e no robo (e portanto nao dispara hold/interacao nem bloqueia rolagem).
+// `alvo` e o elemento tocado. Tudo dentro do painel lateral (botoes, fala, texto, staff) fica de fora.
+function abaixoDaZona(clientY, alvo) {
+  if (alvo && alvo.closest && alvo.closest('.painel-lado, #staffOverlay')) return true;
+  if (emPaisagem()) return false; // paisagem: o robo e a coluna da esquerda, nao existe "abaixo"
   return clientY>document.getElementById('texto').getBoundingClientRect().bottom;
 }
 
@@ -943,7 +1013,7 @@ document.addEventListener('touchstart', e => {
     piscarTodosCanto(()=>abrirOverlayStaff());
 
   // Bloqueia scroll/interacao normal apenas fora do staff e fora do pong (em qualquer fase)
-  if (!staffDesbloq && !staffOverlay.classList.contains('open') && !pongAtivo && !abaixoDaZona(e.touches[0].clientY)) {
+  if (!staffDesbloq && !staffOverlay.classList.contains('open') && !pongAtivo && !abaixoDaZona(e.touches[0].clientY, e.target)) {
     e.preventDefault(); iniciarHold(); handleInteraction(e.touches[0].clientX,e.touches[0].clientY);
   }
 }, { passive: false });
@@ -969,12 +1039,12 @@ document.addEventListener('mousemove', e => {
 });
 document.addEventListener('mousedown', e => {
   if (e.target.closest('.ctrl-btn,.client-btn,.interact-btn,.selfie-btn,.pin-key,.staff-lock-btn')) return;
-  if (!abaixoDaZona(e.clientY)) iniciarHold();
+  if (!abaixoDaZona(e.clientY, e.target)) iniciarHold();
 });
 document.addEventListener('mouseup', ()=>encerrarHold());
 document.addEventListener('click', e => {
   if (e.target.closest('.ctrl-btn,.client-btn,.interact-btn,.selfie-btn,.pin-key,.staff-lock-btn')) return;
-  if (!staffOverlay.classList.contains('open') && !abaixoDaZona(e.clientY))
+  if (!staffOverlay.classList.contains('open') && !abaixoDaZona(e.clientY, e.target))
     handleInteraction(e.clientX,e.clientY);
 });
 
@@ -1751,8 +1821,16 @@ function olhoTriste(ct) {
 
 const scaleContainer=document.getElementById('scaleContainer');
 
+// Celular deitado: tela baixa e larga. Tem que bater com o @media do CSS.
+const mqPaisagem=window.matchMedia('(orientation: landscape) and (max-height: 520px)');
+function emPaisagem() { return mqPaisagem.matches; }
+
 function aplicarEscala() {
-  const escala=Math.min(1,Math.min(window.innerWidth-24,480)/350);
+  // Retrato: o robo cabe pela LARGURA. Paisagem: cabe pela ALTURA (e deixa ~45% da largura para os botoes).
+  const disponivel = emPaisagem()
+    ? Math.min(window.innerHeight-16, window.innerWidth*0.55)
+    : Math.min(window.innerWidth-24,480);
+  const escala=Math.min(1,Math.max(0.3,disponivel/350));
   const tamanho=Math.round(350*escala);
   scaleContainer.style.width=tamanho+'px';
   scaleContainer.style.height=tamanho+'px';
@@ -1761,6 +1839,8 @@ function aplicarEscala() {
   wrapper.style.setProperty('--rs',escala); // usado pelas animacoes CSS
 }
 window.addEventListener('resize',aplicarEscala);
+window.addEventListener('orientationchange',()=>setTimeout(aplicarEscala,150));
+if (mqPaisagem.addEventListener) mqPaisagem.addEventListener('change',aplicarEscala);
 aplicarEscala();
 
 
