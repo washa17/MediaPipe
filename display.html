@@ -4,6 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>ServeBot — Display</title>
+<!-- Modo app (sem barra do navegador) quando aberto pela tela inicial -->
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sara">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
 <script src="js/paho-mqtt.js"></script>
 <script src="js/config-broker.js"></script>
 
@@ -3149,6 +3157,32 @@ function render(ts) {
 
   requestAnimationFrame(render);
 }
+
+
+// ╔═════════════════════════════════════════════════════════════╗
+// ║  TELA CHEIA — esconde a barra de enderecos/pesquisa         ║
+// ║  O navegador so deixa entrar em tela cheia dentro de um     ║
+// ║  toque do usuario, entao o 1o toque na tela ativa.          ║
+// ║  Se sair (gesto de voltar), o proximo toque volta.          ║
+// ╚═════════════════════════════════════════════════════════════╝
+(function () {
+  const el = document.documentElement;
+  const pedir = el.requestFullscreen || el.webkitRequestFullscreen;
+  const standalone = window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches
+                     || window.navigator.standalone === true;
+  if (!pedir || standalone) return; // ja e app, ou o navegador nao suporta (iPhone/Safari)
+  function entrar() {
+    if (document.fullscreenElement || document.webkitFullscreenElement) return;
+    try {
+      const p = pedir.call(el, { navigationUI: 'hide' });
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) {}
+  }
+  // touchend (e nao touchstart) conta como gesto valido; o touchstart do robo usa preventDefault,
+  // o que cancela o "click", por isso escutamos os dois.
+  document.addEventListener('touchend', entrar, { passive: true });
+  document.addEventListener('click', entrar);
+})();
 
 // Inicia tudo
 setMode('dormindo');
