@@ -49,7 +49,7 @@ const ServeBotSistema = (function () {
     brokerMarcarOffline();
     // silencioso: se cair, os métodos abaixo continuam retornando o
     // último valor conhecido (sistemaAtual) até a reconexão suceder.
-    setTimeout(conectar, BROKER_CONFIG.reconectarMs);
+    timerSegundoPlano(conectar, BROKER_CONFIG.reconectarMs);
   };
 
   client.onMessageArrived = function (msg) {
@@ -98,7 +98,7 @@ const ServeBotSistema = (function () {
         }, 1500);
       },
       onFailure: function () {
-        setTimeout(conectar, BROKER_CONFIG.reconectarMs);
+        timerSegundoPlano(conectar, BROKER_CONFIG.reconectarMs);
       },
     }));
   }

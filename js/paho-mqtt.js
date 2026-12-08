@@ -697,19 +697,19 @@ Paho.MQTT = (function (global) {
 				this.isReset = false;
 				this._client._trace("Pinger.doPing", "send PINGREQ");
 				this._client.socket.send(pingReq); 
-				this.timeout = this._window.setTimeout(doTimeout(this), this._keepAliveInterval);
+				this.timeout = (window.timerSegundoPlano||setTimeout)(doTimeout(this), this._keepAliveInterval);
 			}
 		}
 
 		this.reset = function() {
 			this.isReset = true;
-			this._window.clearTimeout(this.timeout);
+			(window.limparTimerSegundoPlano||clearTimeout)(this.timeout);
 			if (this._keepAliveInterval > 0)
-				this.timeout = setTimeout(doTimeout(this), this._keepAliveInterval);
+				this.timeout = (window.timerSegundoPlano||setTimeout)(doTimeout(this), this._keepAliveInterval);
 		}
 
 		this.cancel = function() {
-			this._window.clearTimeout(this.timeout);
+			(window.limparTimerSegundoPlano||clearTimeout)(this.timeout);
 		}
 	 }; 
 
@@ -727,10 +727,10 @@ Paho.MQTT = (function (global) {
 				return action.apply(client, args);
 			};
 		};
-		this.timeout = setTimeout(doTimeout(action, client, args), timeoutSeconds * 1000);
+		this.timeout = (window.timerSegundoPlano||setTimeout)(doTimeout(action, client, args), timeoutSeconds * 1000);
 		
 		this.cancel = function() {
-			this._window.clearTimeout(this.timeout);
+			(window.limparTimerSegundoPlano||clearTimeout)(this.timeout);
 		}
 	}; 
 	

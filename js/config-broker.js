@@ -101,6 +101,86 @@ function gerarClientId(prefixo) {
   return prefixo + '_' + Math.random().toString(16).slice(2);
 }
 
+
+// ════════════════════════════════════════════════════════════════
+// CONEXÃO RESILIENTE — mantém a tela ligada ao broker mesmo com a
+// guia em segundo plano / minimizada / sem foco.
+//
+// Por que a conexão caía: o navegador reduz os temporizadores de abas
+// escondidas (a 1 execução por minuto). O Paho depende de setTimeout
+// para o PING de keep-alive (30 s) e para reconectar; sem ele o broker
+// derruba a tela por inatividade e a reconexão demora ~1 min.
+//
+//  1) timerSegundoPlano(): setTimeout que roda num Web Worker, que o
+//     navegador NÃO reduz. O paho-mqtt.js e as reconexões usam ele.
+//  2) Sessão persistente (cozinha, caixa, display): client_id fixo +
+//     cleanSession:false + QoS 1. Se a guia for congelada/descartada ou
+//     ficar fechada, o broker guarda os pedidos e entrega ao reabrir.
+// ════════════════════════════════════════════════════════════════
+(function () {
+  const mapa = new Map();     // id -> função
+  let seq = 0, worker = null;
+  try {
+    const src = 'const t={};onmessage=e=>{const d=e.data;' +
+      'if(d.c){clearTimeout(t[d.id]);delete t[d.id];}' +
+      'else{t[d.id]=setTimeout(()=>{delete t[d.id];postMessage(d.id);},d.ms);}};';
+    worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+    worker.onmessage = (e) => {
+      const fn = mapa.get(e.data);
+      if (!fn) return;
+      mapa.delete(e.data);
+      try { fn(); } catch (err) { console.error(err); }
+    };
+  } catch (e) { worker = null; }   // sem Worker (CSP etc.): cai para setTimeout normal
+
+  window.timerSegundoPlano = function (fn, ms) {
+    const id = ++seq;
+    if (worker) { mapa.set(id, fn); worker.postMessage({ id, ms: ms || 0 }); }
+    else { mapa.set(id, setTimeout(() => { mapa.delete(id); fn(); }, ms || 0)); }
+    return id;
+  };
+  window.limparTimerSegundoPlano = function (id) {
+    if (!mapa.has(id)) return;
+    if (worker) worker.postMessage({ id, c: 1 }); else clearTimeout(mapa.get(id));
+    mapa.delete(id);
+  };
+})();
+
+// QoS 1 só para o que NÃO pode se perder (pedidos, cancelamentos, entregas).
+// Comandos de modo/voz/config ficam em QoS 0: reentregar um comando velho
+// depois de horas seria pior do que perdê-lo.
+const QOS1_REGEX = /^(cardapio|caixa)\/|\/info\/(entregue|rota|mesa_errada|obstaculo|erro)$/;
+function qosPara(topico) { return QOS1_REGEX.test(String(topico)) ? 1 : 0; }
+
+// Telas únicas por navegador: mantêm o mesmo client_id para o broker
+// guardar mensagens enquanto elas estiverem fora do ar.
+const TELAS_PERSISTENTES = ['cozinha', 'caixa', 'display'];
+const PAGINA_ID = Math.random().toString(16).slice(2);
+
+// Devolve o client_id fixo da tela, ou null se OUTRA guia deste navegador já
+// estiver usando-o (duas guias com o mesmo id se derrubariam em loop).
+function idPersistente(prefixo) {
+  try {
+    const kId = 'servebot_cid_' + prefixo, kClaim = 'servebot_claim_' + prefixo;
+    const claim = JSON.parse(localStorage.getItem(kClaim) || 'null');
+    if (claim && claim.pagina !== PAGINA_ID && Date.now() - claim.ts < 15000) return null;
+    let id = localStorage.getItem(kId);
+    if (!id) { id = gerarClientId(prefixo); localStorage.setItem(kId, id); }
+    const marcar = () => {
+      try { localStorage.setItem(kClaim, JSON.stringify({ pagina: PAGINA_ID, ts: Date.now() })); } catch (e) {}
+      window.timerSegundoPlano(marcar, 5000);
+    };
+    marcar();
+    window.addEventListener('pagehide', () => {
+      try {
+        const c = JSON.parse(localStorage.getItem(kClaim) || 'null');
+        if (c && c.pagina === PAGINA_ID) localStorage.removeItem(kClaim);
+      } catch (e) {}
+    });
+    return id;
+  } catch (e) { return null; }
+}
+
 // ── Resolução do endereço do broker ──────────────────────────────
 // Resultado: { host, port, useSSL }. Centraliza a decisão para todas
 // as telas usarem exatamente o mesmo endereço (e o useSSL realmente
@@ -112,14 +192,8 @@ let brokerClientsAtivos = 0;
 let brokerFallbackTimer = null;
 let brokerRuntimeForcado = false;
 
-function brokerModoAtual() {
-  try {
-    const manual = localStorage.getItem(BROKER_ESCOLHA_KEY);
-    if (manual === 'hivemq' || manual === 'mosquitto') return manual;
-    if (sessionStorage.getItem('servebot_broker_runtime') === 'hivemq') return 'hivemq';
-  } catch (e) {}
-  return 'mosquitto';
-}
+// Broker fixo: HiveMQ público (WebSocket seguro). Sem Mosquitto e sem troca/fallback.
+function brokerModoAtual() { return 'hivemq'; }
 
 function brokerEndpoint() {
   const modo = brokerModoAtual();
@@ -160,7 +234,27 @@ function brokerEndpoint() {
 function criarClienteMqtt(prefixo) {
   const e = brokerEndpoint();
   console.info('[MQTT] broker: ' + (e.useSSL ? 'wss' : 'ws') + '://' + e.host + ':' + e.port);
-  return new Paho.MQTT.Client(e.host, e.port, gerarClientId(prefixo));
+
+  const fixo = TELAS_PERSISTENTES.indexOf(prefixo) >= 0 ? idPersistente(prefixo) : null;
+  const c = new Paho.MQTT.Client(e.host, e.port, fixo || gerarClientId(prefixo));
+
+  // sessão persistente só quando conseguimos o client_id fixo
+  const conectarOriginal = c.connect.bind(c);
+  c.connect = (op) => conectarOriginal(Object.assign({ cleanSession: !fixo }, op));
+
+  // QoS padrão por tópico (ver qosPara)
+  const enviarOriginal = c.send.bind(c);
+  c.send = function (topico, payload, qos, retido) {
+    if (typeof topico !== 'string') return enviarOriginal(topico);   // objeto Message: não mexe
+    if (qos === undefined) qos = qosPara(topico);
+    return retido === undefined ? enviarOriginal(topico, payload, qos)
+                                : enviarOriginal(topico, payload, qos, retido);
+  };
+  const assinarOriginal = c.subscribe.bind(c);
+  c.subscribe = function (filtro, op) {
+    return assinarOriginal(filtro, Object.assign({ qos: qosPara(filtro) }, op));
+  };
+  return c;
 }
 
 // Opções do client.connect(): injeta useSSL e um timeout curto (5 s
@@ -186,7 +280,8 @@ function brokerMarcarOffline() {
   const manual = (() => { try { return localStorage.getItem(BROKER_ESCOLHA_KEY); } catch (e) { return null; } })();
   if (manual) return;
   brokerFallbackTimer = setTimeout(() => {
-    if (brokerOnline) return;
+    brokerFallbackTimer = null;
+    if (brokerOnline || document.hidden) return;   // guia escondida: só segue tentando o Mosquitto
     try { sessionStorage.setItem('servebot_broker_runtime', 'hivemq'); } catch (e) {}
     try { localStorage.setItem(BROKER_SINAL_KEY, JSON.stringify({ modo: 'hivemq', ts: Date.now(), origem: Math.random() })); } catch (e) {}
     location.reload();
@@ -196,7 +291,8 @@ function brokerIniciarPolitica() {
   const manual = (() => { try { return localStorage.getItem(BROKER_ESCOLHA_KEY); } catch (e) { return null; } })();
   if (manual || brokerModoAtual() === 'hivemq') return;
   brokerFallbackTimer = setTimeout(() => {
-    if (brokerOnline) return;
+    brokerFallbackTimer = null;
+    if (brokerOnline || document.hidden) return;
     try { sessionStorage.setItem('servebot_broker_runtime', 'hivemq'); } catch (e) {}
     try { localStorage.setItem(BROKER_SINAL_KEY, JSON.stringify({ modo: 'hivemq', ts: Date.now(), origem: Math.random() })); } catch (e) {}
     location.reload();
@@ -205,30 +301,7 @@ function brokerIniciarPolitica() {
 // retido = true quando a mensagem veio guardada no broker (entregue ao assinar), e não
 // de uma troca feita agora. Mensagem retida é IGNORADA: cada broker guardava um valor
 // diferente ("vá para o outro") e as telas ficavam pulando de um para o outro sem parar.
-function brokerAplicarTrocaRecebida(modo, retido) {
-  if (retido) return false;
-  if (modo !== 'hivemq' && modo !== 'mosquitto') return false;
-  const brokerAntesDaTroca = brokerNomeAtual();
-  // trava de segurança: no máximo uma troca a cada 15 s por aba
-  if (brokerAntesDaTroca !== modo) {
-    try {
-      const ult = parseInt(sessionStorage.getItem('servebot_broker_troca_ts') || '0', 10);
-      if (Date.now() - ult < 15000) return false;
-      sessionStorage.setItem('servebot_broker_troca_ts', String(Date.now()));
-    } catch (e) {}
-  }
-  try {
-    if (modo === 'hivemq') {
-      localStorage.setItem(BROKER_ESCOLHA_KEY, 'hivemq');
-      sessionStorage.removeItem('servebot_broker_runtime');
-    } else {
-      localStorage.removeItem(BROKER_ESCOLHA_KEY);
-      sessionStorage.removeItem('servebot_broker_runtime');
-    }
-  } catch (e) {}
-  if (brokerAntesDaTroca !== modo) location.reload();
-  return true;
-}
+function brokerAplicarTrocaRecebida() { return false; }   // broker fixo: ignora pedidos de troca
 window.brokerAplicarTrocaRecebida = brokerAplicarTrocaRecebida;
 window.addEventListener('storage', function (ev) {
   if (ev.key !== BROKER_SINAL_KEY || !ev.newValue) return;
@@ -253,3 +326,7 @@ try {
   }
 } catch (e) {}
 brokerIniciarPolitica();
+// Ao voltar para a guia ainda sem broker, reavalia o fallback (o timer foi ignorado enquanto escondida).
+document.addEventListener('visibilitychange', function () {
+  if (!document.hidden && !brokerOnline && !brokerFallbackTimer) brokerIniciarPolitica();
+});

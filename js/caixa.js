@@ -60,7 +60,7 @@ client.onConnectionLost = (resposta) => {
   connBadge.className = 'ws-badge offline';
   connBadge.textContent = 'mqtt: offline · ' + brokerNomeAtual();
   log('MQTT desconectado: ' + resposta.errorMessage, 'erro');
-  setTimeout(conectar, BROKER_CONFIG.reconectarMs); // tenta de novo (ver config-broker.js)
+  timerSegundoPlano(conectar, BROKER_CONFIG.reconectarMs); // tenta de novo (ver config-broker.js)
 };
 
 // Dispara toda vez que uma mensagem chega em qualquer tópico assinado
@@ -110,7 +110,7 @@ function conectar() {
       connBadge.className = 'ws-badge offline';
       connBadge.textContent = 'mqtt: falha · ' + brokerNomeAtual();
       log('falha ao conectar MQTT: ' + err.errorMessage, 'erro');
-      setTimeout(conectar, BROKER_CONFIG.reconectarMs);
+      timerSegundoPlano(conectar, BROKER_CONFIG.reconectarMs);
     },
   }));
 }
@@ -146,6 +146,7 @@ function publicar(obj) {
 function receberPedido(data) {
   const m = data.mesa;
   if (!dados[m]) return;
+  if (data.id && dados[m].pedidos.some(x => x.id === data.id)) return; // reentrega QoS 1
 
   const pedido = {
     id:     data.id || Date.now(),

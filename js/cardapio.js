@@ -645,7 +645,7 @@ client.onConnectionLost = (resposta) => {
   badge.className = 'offline';
   badge.textContent = 'mqtt: offline · ' + brokerNomeAtual();
   console.warn('MQTT desconectado:', resposta.errorMessage);
-  setTimeout(conectar, BROKER_CONFIG.reconectarMs); // tenta de novo (ver config-broker.js)
+  timerSegundoPlano(conectar, BROKER_CONFIG.reconectarMs); // tenta de novo (ver config-broker.js)
 };
 
 // Dispara toda vez que uma mensagem chega em qualquer tópico assinado
@@ -703,7 +703,7 @@ function conectar() {
       badge.className = 'offline';
       badge.textContent = 'mqtt: falha · ' + brokerNomeAtual();
       console.warn('Falha ao conectar MQTT:', err.errorMessage);
-      setTimeout(conectar, BROKER_CONFIG.reconectarMs);
+      timerSegundoPlano(conectar, BROKER_CONFIG.reconectarMs);
     },
   }));
 }

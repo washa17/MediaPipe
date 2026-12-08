@@ -173,7 +173,7 @@ client.onConnectionLost = (resposta) => {
   robotStatus = null;
   atualizarStatusDisp(null);
   log('conexão perdida — reconectando', 'aviso');
-  setTimeout(conectar, BROKER_CONFIG.reconectarMs);
+  timerSegundoPlano(conectar, BROKER_CONFIG.reconectarMs);
 };
 
 client.onMessageArrived = (mensagem) => {
@@ -233,7 +233,7 @@ function conectar() {
       wsBadge.className = 'ws-badge offline';
       wsBadge.textContent = 'mqtt: falha · ' + brokerNomeAtual();
       log('falha ao conectar: ' + err.errorMessage, 'erro');
-      setTimeout(conectar, BROKER_CONFIG.reconectarMs);
+      timerSegundoPlano(conectar, BROKER_CONFIG.reconectarMs);
     },
   }));
 }
@@ -336,6 +336,7 @@ function processarMensagem(data) {
     if (data.clientes !== undefined) document.getElementById('metClientes').textContent = data.clientes;
   }
   else if (data.tipo === 'novo_pedido') {
+    if (data.id && pedidos.some(x => x.id === data.id && x.mesa === (data.mesa || 1))) return; // reentrega QoS 1
     const p = {
       id:            data.id    || proximoId++,
       mesa:          data.mesa  || 1,
